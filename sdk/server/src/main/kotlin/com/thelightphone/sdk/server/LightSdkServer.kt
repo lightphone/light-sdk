@@ -17,7 +17,9 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.thelightphone.sdk.server.backup.BackupCapableTool
 import com.thelightphone.sdk.server.backup.SmsBackupExclusion
+import com.thelightphone.sdk.server.blocklist.ToolBlocklistWorker
 import com.thelightphone.sdk.server.toolmanager.UsbTethering
+import com.thelightphone.sdk.trust.SignedTrustBundle
 import com.thelightphone.toolmanager.AndroidKeystoreKeyCipher
 import com.thelightphone.toolmanager.BranchView
 import com.thelightphone.toolmanager.DataView
@@ -304,6 +306,9 @@ object LightSdkServer {
 
     var canBeUninstalledByToolManager: (packageName: String) -> Boolean = { false }
 
+    var trustBundlePublicKeys: () -> List<ByteArray> = { emptyList() }
+    var fetchTrustBundle: () -> SignedTrustBundle? = { null }
+
     /**
      * Given an android permission id (android.manifest.CAMERA, for example), return whether
      * this server instance is allowed to grant that permission to the calling package
@@ -449,6 +454,10 @@ object LightSdkServer {
      */
     fun Context.enableNotificationListener() {
         LightNotificationListenerService.ensureEnabled(this)
+    }
+
+    fun Context.scheduleToolBlocklistSync() {
+        ToolBlocklistWorker.schedule(this)
     }
 
     /**
