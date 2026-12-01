@@ -11,11 +11,17 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
     val reason =
         when (val decision = evaluation.decision) {
             LightInstallDecision.Allow ->
-                when ((evaluation.outcome as? ToolEvaluationOutcome.Bypass)?.exception) {
-                    AdmissionException.AllowAll -> "Allowed by your All Tools setting."
-                    AdmissionException.DeveloperHash -> "Allowed by your developer signing key."
-                    AdmissionException.EmulatorDevelopmentKey -> "Allowed for emulator development."
-                    null -> "This tool meets your current tool settings."
+                when (val outcome = evaluation.outcome) {
+                    ToolEvaluationOutcome.PreviouslyAdmitted ->
+                        "This installed version was previously admitted and can keep running."
+                    is ToolEvaluationOutcome.PolicyDecision ->
+                        "This tool meets your current tool settings."
+                    is ToolEvaluationOutcome.Bypass ->
+                        when (outcome.exception) {
+                            AdmissionException.AllowAll -> "Allowed by your All Tools setting."
+                            AdmissionException.DeveloperHash -> "Allowed by your developer signing key."
+                            AdmissionException.EmulatorDevelopmentKey -> "Allowed for emulator development."
+                        }
                 }
             is LightInstallDecision.Purge ->
                 decision.reason.ifBlank { "Restricted by the current tool policy." }
@@ -25,10 +31,10 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
                     DenyReason.ArtifactUnavailable -> "This tool could not be checked."
                     DenyReason.AdmissionUnavailable ->
                         "This tool's admission record could not be confirmed."
-                    DenyReason.NotApproved -> "This tool is not currently approved."
+                    DenyReason.NotApproved -> "This build is not currently approved for installation."
                     DenyReason.SignerNotApprovedForTool ->
                         "This tool's signing key is not approved."
-                    DenyReason.FilteredOut -> "Your Allowed Tools setting excludes this tool."
+                    DenyReason.FilteredOut -> "Your Allowed Tools setting does not admit this tool."
                     DenyReason.UntrustedStampCert -> "This tool's source stamp is not trusted."
                     DenyReason.MalformedStatement -> "This tool's trust statement is invalid."
                     DenyReason.NotLightBuilt -> "This tool has no verified Light build information."

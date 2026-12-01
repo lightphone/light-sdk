@@ -75,6 +75,22 @@ trust statement, using a different signing key, or changing the version cannot l
 `AllowAllApks` and the developer-signer exception may override purge. The emulator development key
 may not. An override still denies approval-protected APIs, such as rideshare.
 
+## Installed tools, updates, and protected access
+
+An installed APK with a matching normal admission record can keep running if its build loses
+approval or the filter becomes stricter, even at `ExcludeAllApks`. The record binds the package to
+its exact APK hash, signer, version, and installation fingerprint. An exception alone does not earn
+a normal admission record.
+
+An update is evaluated against current install policy; it cannot reuse the installed version's
+admission. Under `AllowLightApprovedApks`, the new artifact must therefore be listed in the current
+bundle. Without a matching record, an installed APK also has to meet current policy before it can
+earn admission.
+
+Retention does not override a purge, unavailable trust, or an invalid artifact. It is separate
+from `mayUseApprovalProtectedApi`: protected APIs still require the APK to be currently approved and
+not purged, even if the APK can keep running.
+
 ## APK hash
 
 The install policy prefers build-ID matches and hashes at most once, only when checking an
