@@ -61,6 +61,23 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
+    fun `retained admission keeps ordinary access without disabling or cleanup`() {
+        val backend = Backend()
+        val coordinator = ToolEnforcementCoordinator(backend)
+        val retained = ToolEvaluation(
+            ToolProvenance.LightStamped,
+            approvedByBundle = false,
+            bundleVersion = 7,
+            outcome = ToolEvaluationOutcome.PreviouslyAdmitted,
+        )
+        val result = coordinator.reconcileAll(listOf("tool" to retained)).single()
+        assertEquals(ToolContainment.Allowed, result.containment)
+        assertTrue(coordinator.permitsAccess("tool"))
+        assertFalse(result.evaluation.mayUseApprovalProtectedApi)
+        assertTrue(backend.events.isEmpty(), "must not disable or clean up an admitted tool")
+    }
+
+    @Test
     fun `bypass releases only owned reversible restriction`() {
         val backend = Backend()
         val coordinator = ToolEnforcementCoordinator(backend)

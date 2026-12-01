@@ -88,6 +88,8 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
                 failures += "$operation: ${error.message ?: error.javaClass.simpleName}"
                 false
             }
+        // The evaluator has already checked continuity; both current and retained admissions
+        // keep ordinary SDK access. Approval-protected APIs check approval independently.
         if (evaluation.decision == LightInstallDecision.Allow) {
             val owned =
                 try {

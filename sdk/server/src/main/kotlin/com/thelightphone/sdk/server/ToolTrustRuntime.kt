@@ -43,8 +43,8 @@ class InMemoryStampCache : StampCache {
  * Host-side glue between artifact verification and the pure [LightToolEvaluator] policy.
  *
  * [evaluate] reads and verifies the on-disk APK, runs it through [LightToolEvaluator] and persists
- * a fresh [AdmissionRecord] via [admissionStore]. The admission record makes later calls stable
- * even if the trust bundle changes.
+ * a fresh [AdmissionRecord] via [admissionStore]. Only installed APKs can use a matching record
+ * to keep running after an install policy change.
  *
  * @param verifier checks the APK's Light source stamp.
  * @param trustState current trust bundle + trusted stamp certs ()`null` means trust is unavailable)
@@ -131,12 +131,12 @@ class ToolTrustRuntime(
                     emulatorDevelopmentSigner = emulatorSigner,
                 )
 
-            // use an existing admission if it exists
+            // Install and update candidates are archives: never inherit the installed APK's record.
             val existingAdmission =
                 if (meta.isInstalled) admissionStore?.admissionOf(meta.packageName) else null
             val initial = evaluate(existingAdmission)
 
-            // don't write admission if the package was accepted through a bypass
+            // Only a current policy allow can earn a record, not an exception or retained admission.
             val skipsAdmissionWrite =
                 !meta.isInstalled ||
                     initial.outcome !is ToolEvaluationOutcome.PolicyDecision ||
@@ -144,7 +144,8 @@ class ToolTrustRuntime(
             if (skipsAdmissionWrite) {
                 initial
             } else {
-                // this block only runs when no admission record covers this exact apk + install
+                // The store reuses a matching record. Otherwise it checks fresh policy before
+                // recording admission for this installation.
                 val outcome =
                     admissionStore?.admitInstalled(
                         meta.packageName,
@@ -152,9 +153,7 @@ class ToolTrustRuntime(
                         artifact.installationFingerprint,
                     ) {
 
-                        // check against a null admission (as if there's no past record), because a
-                        // new
-                        // admission record should stand on its own
+                        // A new admission record must stand on its own.
                         val fresh = evaluate(null)
                         val record =
                             if (
@@ -179,9 +178,7 @@ class ToolTrustRuntime(
                         AdmissionEvaluation(fresh.decision, record)
                     }
                 when (outcome) {
-                    // to be extra safe with regards to race conditions, re-evaluate with null
-                    // admission
-                    // to guarantee that the artifacts evaluation stands by itself
+                    // Use the record returned under the store's lock.
                     is AdmissionOutcome.Admitted -> evaluate(outcome.record)
                     // the fresh re-check inside admitInstalled failed policy.
                     is AdmissionOutcome.Refused ->
