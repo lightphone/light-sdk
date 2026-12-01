@@ -31,7 +31,7 @@ class EmulatorDevTrustBundleKeyTest {
             KeyFactory.getInstance("Ed25519")
                 .generatePrivate(PKCS8EncodedKeySpec(readPem("private")))
         val bundle =
-            """{"schemaVersion":1,"version":1,"issuedAt":"2026-11-17T00:00:00Z","allow":[],"block":[],"trustedStampCerts":[],"revokedStampCerts":[]}"""
+            """{"schemaVersion":1,"version":1,"issuedAt":"2026-11-17T00:00:00Z","allow":[],"purge":[],"trustedStampCerts":[],"revokedStampCerts":[]}"""
                 .encodeToByteArray()
         val signature =
             Signature.getInstance("Ed25519").run {

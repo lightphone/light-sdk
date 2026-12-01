@@ -90,12 +90,10 @@ class TrustBundleTest {
         // open() selected the record already on disk, so it writes nothing
         assertEquals(writes, memory.writes)
 
-        // keep bundle v42 and drops minVersionCode to 1,
-        // re-allowing an old tool without ever looking like a rollback.
-        // open() replaces only on a higher edition, so the old bundle (minVersionCode = 7) will remain
-        memory.record = signed(validText().replace("\"minVersionCode\": 7", "\"minVersionCode\": 1"))
-        assertEquals(7, success(LightTrustStore.open(verifier(), memory, emptySet(), image)).state().bundle!!.allow.single().minVersionCode)
-        // bad file on disk was replaced
+        // Same version but different policy: the packaged bundle wins the tie.
+        memory.record = signed(validText().replace("build_01H", "build_changed"))
+        assertContains(success(LightTrustStore.open(verifier(), memory, emptySet(), image))
+            .state().bundle!!.allow.single().approvedArtifacts, ApprovedArtifact.BuildId("build_01H"))
         assertContentEquals(image.bytes, memory.record!!.bytes)
 
         // a non-Light signature in device storage means someone swapped the file
@@ -214,8 +212,8 @@ class TrustBundleTest {
                 TrustFailure.InvalidSignature::class
             ),
             Triple(
-                "lower approval floor",
-                signed(validText().replace("\"version\": 42", "\"version\": 41").replace("\"minVersionCode\": 7", "\"minVersionCode\": 1")),
+                "rollback with changed approval",
+                signed(validText().replace("\"version\": 42", "\"version\": 41").replace("build_01H", "build_changed")),
                 TrustFailure.VersionNotNewer::class
             ),
             Triple(
@@ -231,7 +229,7 @@ class TrustBundleTest {
             assertEquals(expected, failure(store.accept(candidate))::class, name)
             assertSame(before, store.state(), name)
             assertEquals(1, memory.writes, name)
-            assertEquals(7, store.state().bundle!!.allow.single().minVersionCode)
+            assertContains(store.state().bundle!!.allow.single().approvedArtifacts, ApprovedArtifact.BuildId("build_01H"))
         }
     }
 
@@ -255,7 +253,7 @@ class TrustBundleTest {
         assertEquals(hashes("trusted"), store.state().trustedStampCerts)
 
         // a newer bundle that revokes nothing
-        val next = signed("""{"schemaVersion":1,"version":43,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"block":[],"trustedStampCerts":[],"revokedStampCerts":[]}""")
+        val next = signed("""{"schemaVersion":1,"version":43,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"purge":[{"toolId":"com.bad.tool","reason":"compromised"}],"trustedStampCerts":[],"revokedStampCerts":[]}""")
         success(store.accept(next))
         assertEquals(setOf(a, b, d), store.state().trustedStampCerts)
 
@@ -279,7 +277,7 @@ class TrustBundleTest {
             Case("deny wins", "\"$a\",\"$b\"", "\"$a\",\"$b\"", emptySet())
         )
         for (case in cases) {
-            val record = signed("""{"schemaVersion":1,"version":1,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"block":[],"trustedStampCerts":[${case.trust}],"revokedStampCerts":[${case.revoke}]}""")
+            val record = signed("""{"schemaVersion":1,"version":1,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"purge":[],"trustedStampCerts":[${case.trust}],"revokedStampCerts":[${case.revoke}]}""")
             val store = success(LightTrustStore.open(verifier(), Memory(), setOf(a), record))
             assertEquals(case.expected, store.state().trustedStampCerts, case.name)
         }
@@ -325,6 +323,24 @@ class TrustBundleTest {
         assertContains(store.state().trustedStampCerts, "d".repeat(64))
         assertFailsWith<UnsupportedOperationException> { (store.state().bundle!!.allow as MutableList).clear() }
         assertFailsWith<UnsupportedOperationException> { (store.state().trustedStampCerts as MutableSet).clear() }
+    }
+
+    @Test
+    fun `trust bundle requires package-only purges and no approval floor`() {
+        val valid = validText()
+        val alternatives = listOf(
+            valid.replace("\"purge\"", "\"block\""),
+            valid.replace("\"reason\":", "\"action\":\"purge\", \"reason\":"),
+            valid.replace("\"reason\":", "\"match\":{\"toolId\":\"com.bad.tool\"}, \"reason\":"),
+            valid.replace("\"reason\":", "\"signerSha256\":\"${"a".repeat(64)}\", \"reason\":"),
+            valid.replace("\"reason\":", "\"versionCode\":7, \"reason\":"),
+            valid.replace("\"reason\":", "\"apkSha256\":\"${"a".repeat(64)}\", \"reason\":"),
+            valid.replace("\"approvedArtifacts\":", "\"minVersionCode\":7, \"approvedArtifacts\":"),
+            valid.replace("\"compromised\"", "\"\""),
+        )
+        for (candidate in alternatives) {
+            assertIs<TrustFailure.InvalidField>(failure(LightTrustBundleParser.parse(candidate.encodeToByteArray())))
+        }
     }
 
     @Test
@@ -410,8 +426,8 @@ class TrustBundleTest {
             validText().replace("\"version\": 42", "\"version\": true"),
             validText().replace("\"version\": 42", "\"version\": 1.0"),
             validText().replace("2026-08-25", "2026-02-30"),
-            validText().replace("\"purge\"", "[]"),
-            validText().replace("\"minVersionCode\"", "\"typo\""),
+            validText().replace("\"purge\"", "\"typo\""),
+            validText().replace("\"signerSha256\"", "\"typo\""),
             validText().replace("\"buildId\"", "\"unknown\""),
         )) assertIs<TrustFailure.InvalidField>(failure(LightTrustBundleParser.parse(text.encodeToByteArray())))
         assertEquals(Long.MAX_VALUE, success(LightTrustBundleParser.parse(validText().replace("\"version\": 42", "\"version\": 9223372036854775807").encodeToByteArray())).version)
