@@ -33,8 +33,13 @@ import java.io.OutputStream
 import java.nio.file.Path
 
 private const val TAG = "DeveloperModeDataTree"
+private fun Path.isNested() = normalize().nameCount > 1
 
 class ApkInboxDataTree(root: File, private val context: Context) : FileDataTree(root, emptyMap()) {
+    override suspend fun checkWrite(filePath: Path): WriteCheck =
+        // disallow folders for apk inbox
+        if (filePath.isNested()) WriteCheck.InvalidPath else super.checkWrite(filePath)
+
     override suspend fun notify(directoryPath: Path) {
         super.notify(directoryPath)
         Log.d(TAG, "tool manager path notified: $directoryPath")
@@ -62,6 +67,10 @@ class ApkInboxDataTree(root: File, private val context: Context) : FileDataTree(
 private val SIGNING_KEY_HASH_REGEX = Regex("^[0-9a-fA-F]{64}$")
 
 class SigningKeyDataTree(root: File) : FileDataTree(root, emptyMap()) {
+    // disallow folders for developer signing keys
+    override suspend fun checkWrite(filePath: Path): WriteCheck =
+        if (filePath.isNested()) WriteCheck.InvalidPath else super.checkWrite(filePath)
+
     override suspend fun notify(directoryPath: Path) {
         super.notify(directoryPath)
         // valid signatures have changed, so tell the server to rescan apks
