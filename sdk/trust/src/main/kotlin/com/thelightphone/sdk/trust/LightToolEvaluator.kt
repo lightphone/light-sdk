@@ -89,8 +89,7 @@ sealed interface ToolEvaluationOutcome {
 
 object LightToolEvaluator {
     /**
-     * Evaluates [artifact] against the current trust bundle and filter, with historical admission
-     * for an unchanged installation and explicit exceptions for otherwise refused artifacts.
+     * Decides what can happen to this [artifact] and whether the bundle approves it.
      *
      * Null [state] means unavailable trust, not an available state with no bundle yet.
      */
@@ -102,98 +101,62 @@ object LightToolEvaluator {
         developerSignerBypass: Boolean = false,
         emulatorDevelopmentSigner: Boolean = false,
     ): ToolEvaluation {
+        val previouslyAdmitted = admission?.matchesNormalAdmission(artifact) == true
+        val stamp = artifact.stamp
+        // a prior admission can keep a verified stamp usable after its cert is revoked
+        val untrustedStampCert =
+            stamp is StampResult.Verified &&
+                !previouslyAdmitted &&
+                stamp.certSha256 !in state?.trustedStampCerts.orEmpty()
         val statement = (artifact.statement as? StatementReadResult.Present)?.statement
+        val policyDecision = evaluatePolicy(artifact, statement, state, level, untrustedStampCert)
 
-        // True when `admission` was earned by this exact artifact on this exact installation
-        // (same hash, signer, version, and installation fingerprint) with no bypass involved.
-        // Only this installation may retain admission across policy changes. A fresh install or
-        // update must stand on its own, and a bypass is not evidence of normal admission.
-        val historicalNormalAdmission =
-            admission?.let {
-                it.packageName == artifact.packageName &&
-                    it.apkSha256 == artifact.apkSha256 &&
-                    it.signerSha256 == artifact.signerSha256 &&
-                    it.versionCode == artifact.versionCode &&
-                    artifact.installationFingerprint != null &&
-                    it.installationFingerprint == artifact.installationFingerprint &&
-                    it.exception == null
-            } == true
-
-        val verified = artifact.stamp as? StampResult.Verified
-        val stampTrusted =
-            verified != null &&
-                (historicalNormalAdmission ||
-                    verified.certSha256 in state?.trustedStampCerts.orEmpty())
-        // From here on, a verified-but-untrusted stamp (revoked cert, not grandfathered) is
-        // treated exactly like a stamp that never verified: it must not read as "Light built".
-        val effectiveStamp =
-            if (verified != null && !stampTrusted) StampResult.NotVerified else artifact.stamp
-
-        val normal =
-            if (state == null) LightInstallDecision.Deny(DenyReason.TrustUnavailable)
-            else
-                LightInstallPolicy.decide(
-                    effectiveStamp,
-                    statement,
-                    artifact.packageName,
-                    artifact.signerSha256,
-                    { artifact.apkSha256 },
-                    artifact.versionCode,
-                    state.bundle,
-                    level,
-                )
-        // All Tools skips policy, but a known purge must still bar protected access.
+        val allowAll = level == ToolFilterLevel.AllowAllApks
+        // All Tools can let a purged APK run, but protected APIs still need to know about the purge
         val purge =
-            if (level == ToolFilterLevel.AllowAllApks)
-                LightInstallPolicy.purgeFor(state?.bundle, artifact.packageName)
-            else normal as? LightInstallDecision.Purge
+            if (allowAll) LightInstallPolicy.purgeFor(state?.bundle, artifact.packageName)
+            else policyDecision as? LightInstallDecision.Purge
 
-        // A "real" Light-built artifact: trusted stamp, and the statement actually describes this
-        // exact package/signer/version (not just any statement that happens to verify).
-        val verifiedStatement = statement?.takeIf {
-            stampTrusted &&
-                it.tool.id == artifact.packageName &&
-                it.signerSha256 == artifact.signerSha256 &&
-                it.tool.versionCode == artifact.versionCode
-        }
-        // Report allowlist membership separately from the execution decision and its exceptions.
-        val approved =
-            state != null &&
-                verifiedStatement != null &&
+        // only use the statement for approval if the stamp checks out and the statement matches
+        val verifiedStatement =
+            statement?.takeIf {
+                stamp is StampResult.Verified &&
+                    !untrustedStampCert &&
+                    it.tool.id == artifact.packageName &&
+                    it.signerSha256 == artifact.signerSha256 &&
+                    it.tool.versionCode == artifact.versionCode
+            }
+        val approvedByBundle =
+            verifiedStatement != null &&
                 LightInstallPolicy.checkApproval(
                     verifiedStatement,
                     artifact.signerSha256,
                     { artifact.apkSha256 },
-                    state.bundle,
+                    state?.bundle,
                 ) == LightInstallDecision.Allow
 
-        // Precedence: an explicit "allow all" always wins, then a developer's own signer, then
-        // the narrower emulator-signer exception (Signed level only, and never over a purge).
+        // All Tools and the developer key can override a purge; the emulator key can't
         val exception =
             when {
-                level == ToolFilterLevel.AllowAllApks -> AdmissionException.AllowAll
+                allowAll -> AdmissionException.AllowAll
                 developerSignerBypass -> AdmissionException.DeveloperHash
-                state != null &&
+                level == ToolFilterLevel.AllowLightSignedApks &&
                     emulatorDevelopmentSigner &&
-                    purge == null &&
-                    level == ToolFilterLevel.AllowLightSignedApks ->
+                    state != null &&
+                    purge == null ->
                     AdmissionException.EmulatorDevelopmentKey
                 else -> null
             }
-        val decision =
+        val outcome =
             when {
-                // Distinguishes "stamp verified but its cert isn't trusted" from a generic bad
-                // attestation, so callers can tell revocation apart from a broken/forged stamp.
-                normal is LightInstallDecision.Deny &&
-                    normal.reason == DenyReason.BadAttestation &&
-                    verified != null &&
-                    !stampTrusted -> LightInstallDecision.Deny(DenyReason.UntrustedStampCert)
-                // Distinguishes "no statement at all" from "a statement that failed to parse".
-                normal is LightInstallDecision.Deny &&
-                    normal.reason == DenyReason.NotLightBuilt &&
-                    artifact.statement == StatementReadResult.Malformed ->
-                    LightInstallDecision.Deny(DenyReason.MalformedStatement)
-                else -> normal
+                exception != null && purge != null ->
+                    ToolEvaluationOutcome.PurgeOverridden(exception, purge)
+                exception != null -> ToolEvaluationOutcome.ExceptionGranted(exception)
+                previouslyAdmitted &&
+                    policyDecision is LightInstallDecision.Deny &&
+                    policyDecision.reason in installOnlyDenials ->
+                    ToolEvaluationOutcome.PreviouslyAdmitted
+                else -> ToolEvaluationOutcome.PolicyDecision(policyDecision)
             }
         val provenance =
             when {
@@ -201,19 +164,56 @@ object LightToolEvaluator {
                 emulatorDevelopmentSigner -> ToolProvenance.EmulatorDevelopment
                 else -> ToolProvenance.Unverified
             }
-        val outcome =
-            when {
-                exception != null && purge != null ->
-                    ToolEvaluationOutcome.PurgeOverridden(exception, purge)
-                exception != null -> ToolEvaluationOutcome.ExceptionGranted(exception)
-                historicalNormalAdmission && decision is LightInstallDecision.Deny &&
-                    decision.reason in installOnlyDenials -> ToolEvaluationOutcome.PreviouslyAdmitted
-                else -> ToolEvaluationOutcome.PolicyDecision(decision)
-            }
-        return ToolEvaluation(provenance, approved, state?.version, outcome)
+        return ToolEvaluation(provenance, approvedByBundle, state?.version, outcome)
     }
 
-    // Never retain an install on missing trust, invalid provenance, or a purge decision.
+    // an update, a reinstall, or an earlier bypass can't borrow a normal admission
+    private fun AdmissionRecord.matchesNormalAdmission(artifact: ToolArtifact): Boolean =
+        exception == null &&
+            packageName == artifact.packageName &&
+            apkSha256 == artifact.apkSha256 &&
+            signerSha256 == artifact.signerSha256 &&
+            versionCode == artifact.versionCode &&
+            installationFingerprint != null &&
+            installationFingerprint == artifact.installationFingerprint
+
+    private fun evaluatePolicy(
+        artifact: ToolArtifact,
+        statement: LightTrustStatement?,
+        state: TrustState?,
+        level: ToolFilterLevel,
+        untrustedStampCert: Boolean,
+    ): LightInstallDecision {
+        if (state == null) return LightInstallDecision.Deny(DenyReason.TrustUnavailable)
+
+        val decision =
+            LightInstallPolicy.decide(
+                stamp = if (untrustedStampCert) StampResult.NotVerified else artifact.stamp,
+                statement = statement,
+                packageName = artifact.packageName,
+                signerSha256 = artifact.signerSha256,
+                apkSha256 = { artifact.apkSha256 },
+                manifestVersionCode = artifact.versionCode,
+                bundle = state.bundle,
+                level = level,
+            )
+        if (decision !is LightInstallDecision.Deny) return decision
+
+        // policy sees a failed stamp or a missing statement
+        // keep the more specific reason if we know it
+        return when (decision.reason) {
+            DenyReason.BadAttestation ->
+                if (untrustedStampCert) LightInstallDecision.Deny(DenyReason.UntrustedStampCert)
+                else decision
+            DenyReason.NotLightBuilt ->
+                if (artifact.statement == StatementReadResult.Malformed)
+                    LightInstallDecision.Deny(DenyReason.MalformedStatement)
+                else decision
+            else -> decision
+        }
+    }
+
+    // a prior admission only covers denials about approval or the filter level
     private val installOnlyDenials =
         setOf(DenyReason.FilteredOut, DenyReason.NotApproved, DenyReason.SignerNotApprovedForTool)
 }
