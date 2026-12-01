@@ -116,7 +116,8 @@ object LightInstallPolicy {
         }
     }
 
-    private fun checkApproval(
+    /** Checks the allowlist only. The caller must first authenticate the statement. */
+    internal fun checkApproval(
         statement: LightTrustStatement,
         signerSha256: String,
         apkSha256: () -> String,

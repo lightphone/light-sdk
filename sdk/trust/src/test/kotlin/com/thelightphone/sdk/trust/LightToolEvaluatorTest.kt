@@ -176,11 +176,12 @@ class LightToolEvaluatorTest {
     }
 
     @Test
-    fun `execution bypass preserves current approval and block inspection`() {
-        val kill = LightInstallDecision.Purge("recalled")
-        val blocked = state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, kill.reason))))
-        val policy = evaluate(state = blocked, admission = record)
-        assertEquals(ToolEvaluationOutcome.PolicyDecision(kill), policy.outcome)
+    fun `purge denies protected access even when overridden and approved`() {
+        val purge = LightInstallDecision.Purge("recalled")
+        val purged =
+            state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, purge.reason))))
+        val policy = evaluate(state = purged, admission = record)
+        assertEquals(ToolEvaluationOutcome.PolicyDecision(purge), policy.outcome)
         assertTrue(policy.approvedByBundle)
         assertFalse(policy.mayUseApprovalProtectedApi)
 
@@ -190,10 +191,24 @@ class LightToolEvaluatorTest {
                 ToolFilterLevel.AllowLightApprovedApks to AdmissionException.DeveloperHash,
             )) {
             val result =
-                evaluate(state = blocked, level = level, admission = record, developer = true)
+                evaluate(state = purged, level = level, admission = record, developer = true)
             assertEquals(LightInstallDecision.Allow, result.decision)
             assertTrue(result.approvedByBundle)
-            assertEquals(ToolEvaluationOutcome.BlockOverridden(exception, kill), result.outcome)
+            assertEquals(ToolEvaluationOutcome.PurgeOverridden(exception, purge), result.outcome)
+            assertFalse(result.mayUseApprovalProtectedApi)
+        }
+    }
+
+    @Test
+    fun `unapproved tool cannot use protected access even when allowed to run`() {
+        val unapproved = state.copy(bundle = bundle.copy(allow = emptyList()))
+        for (result in listOf(
+            evaluate(state = unapproved, level = ToolFilterLevel.AllowLightSignedApks),
+            evaluate(state = unapproved, level = ToolFilterLevel.AllowAllApks),
+            evaluate(state = unapproved, developer = true),
+        )) {
+            assertEquals(LightInstallDecision.Allow, result.decision)
+            assertFalse(result.approvedByBundle)
             assertFalse(result.mayUseApprovalProtectedApi)
         }
     }
@@ -227,7 +242,7 @@ class LightToolEvaluatorTest {
     }
 
     @Test
-    fun `emulator development support is Signed only and cannot override block`() {
+    fun `emulator development support is Signed only and cannot override purge`() {
         val unsigned =
             artifact.copy(stamp = StampResult.NotPresent, statement = StatementReadResult.Absent)
         val result =
@@ -242,13 +257,14 @@ class LightToolEvaluatorTest {
             LightInstallDecision.Allow,
             evaluate(artifact = unsigned, emulator = true).decision,
         )
-        val blocked = state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, "recalled"))))
+        val purged =
+            state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, "recalled"))))
         assertIs<LightInstallDecision.Purge>(
             evaluate(
                     artifact = unsigned,
                     emulator = true,
                     level = ToolFilterLevel.AllowLightSignedApks,
-                    state = blocked,
+                    state = purged,
                 )
                 .decision
         )

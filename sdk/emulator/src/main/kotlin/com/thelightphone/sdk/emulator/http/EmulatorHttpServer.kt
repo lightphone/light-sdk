@@ -367,7 +367,7 @@ class EmulatorHttpServer(
                                     buildJsonArray { state.trustedStampCerts.forEach { add(it) } },
                                 )
                                 put("allowCount", state.bundle?.allow?.size ?: 0)
-                                put("blockCount", state.bundle?.block?.size ?: 0)
+                                put("purgeCount", state.bundle?.purge?.size ?: 0)
                             }
                             .toString(),
                         ContentType.Application.Json,
