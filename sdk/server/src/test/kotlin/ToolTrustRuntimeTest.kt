@@ -182,10 +182,9 @@ class ToolTrustRuntimeTest {
                 LightInstallDecision.Allow,
                 runtime.evaluate(meta, ClientFilterLevel.AllowLightSignedApks).decision,
             )
-            assertEquals(
-                LightInstallDecision.Deny(DenyReason.NotApproved),
-                runtime.evaluate(meta, ClientFilterLevel.AllowLightApprovedApks).decision,
-            )
+            val retained = runtime.evaluate(meta, ClientFilterLevel.AllowLightApprovedApks)
+            assertEquals(ToolEvaluationOutcome.PreviouslyAdmitted, retained.outcome)
+            assertFalse(retained.mayUseApprovalProtectedApi)
             assertEquals(
                 LightInstallDecision.Deny(DenyReason.UntrustedStampCert),
                 runtime
@@ -208,6 +207,108 @@ class ToolTrustRuntimeTest {
             )
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun `approval withdrawal keeps the installed artifact but does not admit an update`() {
+        val directory = Files.createTempDirectory("runtime-update-").toFile()
+        try {
+            fun apk(name: String, statement: String) =
+                directory.resolve(name).apply {
+                    ZipOutputStream(outputStream()).use {
+                        it.putNextEntry(ZipEntry("META-INF/light-trust.json"))
+                        it.write(statement.toByteArray())
+                        it.closeEntry()
+                    }
+                }
+            val original = apk("original.apk", json)
+            val next =
+                apk(
+                    "update.apk",
+                    json.replace("\"versionCode\":7", "\"versionCode\":8")
+                        .replace("\"buildId\":\"build\"", "\"buildId\":\"next\""),
+                )
+            val packageName = "example.tool"
+            val approvedLevel = ClientFilterLevel.AllowLightApprovedApks
+            val bundle =
+                LightTrustBundle(
+                    schemaVersion = 1,
+                    version = 1,
+                    issuedAt = "2026-11-17T00:00:00Z",
+                    allow = listOf(
+                        TrustApproval(packageName, signer, listOf(ApprovedArtifact.BuildId("build"))),
+                    ),
+                    purge = emptyList(),
+                    trustedStampCerts = setOf(stamp),
+                    revokedStampCerts = emptySet(),
+                )
+            var state: TrustState? = TrustState(bundle, setOf(stamp))
+            val backend = Memory()
+            val runtime = ToolTrustRuntime(
+                StampVerifier { StampResult.Verified(stamp, emptyList()) },
+                { state },
+                AdmissionStore(backend),
+            )
+            val installed = LightSdkServer.ApkMetadata(
+                packageName, "1", 7, listOf(signer), listOf(original.path), 10, firstInstallTime = 5,
+            )
+            val initial = runtime.evaluate(installed, approvedLevel)
+            assertEquals(LightInstallDecision.Allow, initial.decision)
+            assertTrue(initial.mayUseApprovalProtectedApi)
+            val admission = backend.values.single()
+
+            val withdrawn = bundle.copy(version = 2, allow = emptyList())
+            state = TrustState(withdrawn, setOf(stamp))
+            for (level in ClientFilterLevel.entries) {
+                val retained = runtime.evaluate(installed, level)
+                assertEquals(LightInstallDecision.Allow, retained.decision, level.name)
+                assertFalse(retained.mayUseApprovalProtectedApi, level.name)
+            }
+            val update =
+                installed.copy(
+                    versionCode = 8,
+                    apkPaths = listOf(next.path),
+                    lastUpdateTime = 20,
+                    isInstalled = false,
+                )
+            val unapproved = LightInstallDecision.Deny(DenyReason.NotApproved)
+            assertEquals(unapproved, runtime.evaluate(update, approvedLevel).decision)
+            assertEquals(
+                unapproved,
+                runtime.evaluate(update.copy(isInstalled = true), approvedLevel).decision,
+            )
+            assertEquals(
+                unapproved,
+                runtime.evaluate(installed.copy(isInstalled = false), approvedLevel).decision,
+            )
+            assertEquals(admission, backend.values.single())
+
+            val updateApproved = withdrawn.copy(
+                version = 3,
+                allow = listOf(
+                    TrustApproval(packageName, signer, listOf(ApprovedArtifact.BuildId("next"))),
+                ),
+            )
+            state = TrustState(updateApproved, setOf(stamp))
+            assertEquals(LightInstallDecision.Allow, runtime.evaluate(update, approvedLevel).decision)
+            assertEquals(admission, backend.values.single(), "archive checks must not write admission")
+
+            state = null
+            assertEquals(
+                LightInstallDecision.Deny(DenyReason.TrustUnavailable),
+                runtime.evaluate(installed, approvedLevel).decision,
+            )
+            state = TrustState(
+                withdrawn.copy(version = 4, purge = listOf(TrustPurge(packageName, "recalled"))),
+                setOf(stamp),
+            )
+            assertEquals(
+                LightInstallDecision.Purge("recalled"),
+                runtime.evaluate(installed, approvedLevel).decision,
+            )
+        } finally {
+            directory.deleteRecursively()
         }
     }
 

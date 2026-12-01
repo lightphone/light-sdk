@@ -1,24 +1,23 @@
 package com.thelightphone.sdk.shared
 
 /**
- * Which tools LightOS lets the user see and run, from strictest to most permissive.
+ * Which APKs LightOS admits for installation or update, from strictest to most permissive.
+ * Tightening this setting does not revoke a matching admission for an installed APK.
  *
  * Persisted two ways, so neither may change for an existing constant: hosts store the level by
  * ordinal (settings, the LightOS JS bridge), and admission records store it by name. Append new
  * levels only at the end.
  */
 enum class ToolFilterLevel {
-    // LightOS will not show any tools other than the ones baked in by default
+    // Do not admit third-party APKs.
     ExcludeAllApks,
 
-    // LightOS will show default tools as well as those curated from the community
+    // Require a Light-signed build listed in the current bundle.
     AllowLightApprovedApks,
 
-    // LightOS will show default tools as well as any that have been built as SDK clients and signed
-    // using a Light SDK cert
+    // Require a Light-signed build, whether or not it is listed in the bundle.
     AllowLightSignedApks,
 
-    // LightOS will show default tools as well as any other APKs that have been installed on the
-    // device.
+    // Admit APKs without requiring Light provenance or bundle approval.
     AllowAllApks,
 }

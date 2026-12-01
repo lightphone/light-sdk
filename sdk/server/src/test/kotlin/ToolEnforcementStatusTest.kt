@@ -80,6 +80,21 @@ class ToolEnforcementStatusTest {
     }
 
     @Test
+    fun `previously admitted status explains why the installed version remains allowed`() {
+        val retained = result(ToolContainment.Allowed)
+        val description =
+            retained.copy(
+                evaluation = retained.evaluation.copy(outcome = ToolEvaluationOutcome.PreviouslyAdmitted),
+            ).describeStatus()
+        assertEquals("Allowed", description.state)
+        assertEquals(
+            "This installed version was previously admitted and can keep running.",
+            description.reason,
+        )
+        assertNull(description.attention)
+    }
+
+    @Test
     fun `every denial has a readable reason and ownership conflicts explain restoration refusal`() {
         for (reason in DenyReason.entries) {
             val description =

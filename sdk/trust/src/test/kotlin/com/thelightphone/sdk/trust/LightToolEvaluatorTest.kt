@@ -156,14 +156,50 @@ class LightToolEvaluatorTest {
     }
 
     @Test
-    fun `admission never freezes approval`() {
+    fun `matching normal admission keeps execution but never freezes approval`() {
+        val unapproved = state.copy(bundle = bundle.copy(allow = emptyList()))
+        for (level in ToolFilterLevel.entries) {
+            val retained = evaluate(state = unapproved, admission = record, level = level)
+            assertEquals(LightInstallDecision.Allow, retained.decision, level.name)
+            assertFalse(retained.approvedByBundle, level.name)
+            assertFalse(retained.mayUseApprovalProtectedApi, level.name)
+        }
+        for (level in listOf(ToolFilterLevel.AllowLightApprovedApks, ToolFilterLevel.ExcludeAllApks)) {
+            assertEquals(
+                ToolEvaluationOutcome.PreviouslyAdmitted,
+                evaluate(state = unapproved, admission = record, level = level).outcome,
+            )
+        }
+        val filtered = evaluate(admission = record, level = ToolFilterLevel.ExcludeAllApks)
+        assertEquals(ToolEvaluationOutcome.PreviouslyAdmitted, filtered.outcome)
+        assertTrue(filtered.mayUseApprovalProtectedApi)
+
+        val newApprovalSigner = state.copy(
+            bundle = bundle.copy(allow = bundle.allow.map { it.copy(signerSha256 = "d".repeat(64)) }),
+        )
+        val retained = evaluate(state = newApprovalSigner, admission = record)
+        assertEquals(ToolEvaluationOutcome.PreviouslyAdmitted, retained.outcome)
+        assertFalse(retained.mayUseApprovalProtectedApi)
+    }
+
+    @Test
+    fun `wrong installation and bypass evidence do not retain admission`() {
+        val unapproved = state.copy(bundle = bundle.copy(allow = emptyList()))
+        for (mismatched in listOf(
+            record.copy(apkSha256 = "d".repeat(64)),
+            record.copy(packageName = "another.tool"),
+            record.copy(installationFingerprint = null),
+            record.copy(installationFingerprint = fingerprint.copy(lastUpdateTimeMillis = 2)),
+            record.copy(exception = AdmissionException.DeveloperHash),
+        )) {
+            assertEquals(
+                LightInstallDecision.Deny(DenyReason.NotApproved),
+                evaluate(state = unapproved, admission = mismatched).decision,
+            )
+        }
         assertEquals(
-            LightInstallDecision.Deny(DenyReason.NotApproved),
-            evaluate(
-                    state = state.copy(bundle = bundle.copy(allow = emptyList())),
-                    admission = record,
-                )
-                .decision,
+            LightInstallDecision.Deny(DenyReason.BadAttestation),
+            evaluate(artifact = artifact.copy(stamp = StampResult.NotVerified), admission = record).decision,
         )
     }
 
