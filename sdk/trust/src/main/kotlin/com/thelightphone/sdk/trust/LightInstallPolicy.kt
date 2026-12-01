@@ -54,7 +54,7 @@ sealed interface LightInstallDecision {
 
     data class Deny(val reason: DenyReason) : LightInstallDecision
 
-    data class Purge(val reason: String) : LightInstallDecision
+    data class Purge(val reason: String, val bundleVersion: Long) : LightInstallDecision
 }
 
 object LightInstallPolicy {
@@ -151,5 +151,5 @@ object LightInstallPolicy {
         bundle?.purge?.asSequence()
             ?.filter { it.toolId == packageName }
             ?.minByOrNull { it.reason }
-            ?.let { Purge(it.reason) }
+            ?.let { Purge(it.reason, bundle.version) }
 }

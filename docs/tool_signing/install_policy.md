@@ -65,8 +65,9 @@ allowlist, stop listing its artifact.
 | `NotApproved`              | no approval for this tool, or none covering this artifact      |
 | `SignerNotApprovedForTool` | the tool is approved under a different signing certificate     |
 
-`Purge(reason)` refuses to install the package and tells runtime enforcement to remove it if
-installed. If multiple entries name the same package, the lexicographically smallest reason wins.
+`Purge(reason, bundleVersion)` refuses to install the package and tells runtime enforcement to
+remove it if installed. The version identifies the accepted bundle that supplied the purge.
+If multiple entries name the same package, the lexicographically smallest reason wins.
 
 ## Why purge comes first
 
@@ -90,6 +91,10 @@ earn admission.
 Retention does not override a purge, unavailable trust, or an invalid artifact. It is separate
 from `mayUseApprovalProtectedApi`: protected APIs still require the APK to be currently approved and
 not purged, even if the APK can keep running.
+
+`ToolEvaluation.trustContext` reports whether trust was unavailable, the store was available
+without a bundle, or an accepted bundle was available. Only `FromBundle(version)` has a version.
+A purge, including an overridden purge, always refers to the same bundle as its evaluation.
 
 ## APK hash
 

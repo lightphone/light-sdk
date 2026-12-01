@@ -48,8 +48,8 @@ class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
                     applicationContext,
                     packageName,
                 )
-            // Re-check that current accepted policy still calls for removal without a bypass.
-            if (evaluation.decision !is LightInstallDecision.Purge || evaluation.bundleVersion == null) {
+            // use the current verdict, not the one that queued the worker
+            if (evaluation.decision !is LightInstallDecision.Purge) {
                 LightSdkServer.toolEnforcement.onPurgeOutcome(
                     packageName,
                     attemptId,

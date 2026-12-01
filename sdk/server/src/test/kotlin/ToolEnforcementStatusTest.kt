@@ -6,7 +6,12 @@ class ToolEnforcementStatusTest {
     private fun result(containment: ToolContainment = ToolContainment.Disabled) =
         ToolEnforcementResult(
             "tool",
-            ToolTrustRuntime.unavailable().copy(bundleVersion = 4),
+            ToolEvaluation(
+                provenance = ToolProvenance.Unverified,
+                approvedByBundle = false,
+                trustContext = ToolTrustContext.FromBundle(4),
+                outcome = ToolEvaluationOutcome.PolicyDecision(LightInstallDecision.Deny(DenyReason.NotApproved)),
+            ),
             containment,
         )
 
@@ -60,18 +65,15 @@ class ToolEnforcementStatusTest {
 
     @Test
     fun `policy text remains visible but failure never claims successful disable or removal`() {
+        val failed = result(ToolContainment.Failed)
         val result =
-            result(ToolContainment.Failed)
-                .copy(
-                    evaluation =
-                        ToolTrustRuntime.unavailable()
-                            .copy(
-                                outcome =
-                                    ToolEvaluationOutcome.PolicyDecision(
-                                        LightInstallDecision.Purge("Unsafe tool"),
-                                    ),
-                            ),
-                )
+            failed.copy(
+                evaluation = failed.evaluation.copy(
+                    outcome = ToolEvaluationOutcome.PolicyDecision(
+                        LightInstallDecision.Purge("Unsafe tool", bundleVersion = 4),
+                    ),
+                ),
+            )
         val description = result.describeStatus()
         assertEquals("Needs attention", description.state)
         assertEquals("Unsafe tool", description.reason)

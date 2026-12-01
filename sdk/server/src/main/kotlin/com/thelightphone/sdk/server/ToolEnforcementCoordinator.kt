@@ -126,12 +126,8 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
         attempt(failures, "revoke SDK authorization") { backend.revokeSdkAuthorization(packageName) }
         attempt(failures, "cleanup host resources") { backend.cleanupHostResources(packageName) }
 
-        // a purge without a bundle version can disable the tool, not uninstall it
-        val hasPurgeDecision = evaluation.decision is LightInstallDecision.Purge
-        val canRequestPurge = hasPurgeDecision && evaluation.bundleVersion != null
-        if (hasPurgeDecision && !canRequestPurge) {
-            failures += "purge lacks matching accepted policy evidence"
-        }
+        // only an effective purge can request removal; a bypass comes through as Allow
+        val canRequestPurge = evaluation.decision is LightInstallDecision.Purge
         val disableOperation = if (canRequestPurge) "disable pending purge" else "disable"
         attempt(failures, disableOperation) { backend.disable(packageName) }
 

@@ -213,11 +213,12 @@ class LightToolEvaluatorTest {
 
     @Test
     fun `purge denies protected access even when overridden and approved`() {
-        val purge = LightInstallDecision.Purge("recalled")
+        val purge = LightInstallDecision.Purge("recalled", bundleVersion = 4)
         val purged =
             state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, purge.reason))))
         val policy = evaluate(state = purged, admission = record)
         assertEquals(ToolEvaluationOutcome.PolicyDecision(purge), policy.outcome)
+        assertEquals(ToolTrustContext.FromBundle(purge.bundleVersion), policy.trustContext)
         assertTrue(policy.approvedByBundle)
         assertFalse(policy.mayUseApprovalProtectedApi)
 
@@ -231,6 +232,7 @@ class LightToolEvaluatorTest {
             assertEquals(LightInstallDecision.Allow, result.decision)
             assertTrue(result.approvedByBundle)
             assertEquals(ToolEvaluationOutcome.PurgeOverridden(exception, purge), result.outcome)
+            assertEquals(policy.trustContext, result.trustContext)
             assertFalse(result.mayUseApprovalProtectedApi)
         }
     }
@@ -261,6 +263,48 @@ class LightToolEvaluatorTest {
             assertEquals(LightInstallDecision.Allow, result.decision)
             assertFalse(result.approvedByBundle)
             assertFalse(result.mayUseApprovalProtectedApi)
+        }
+    }
+
+    @Test
+    fun `an evaluation distinguishes unavailable trust from a store with no bundle`() {
+        val level = ToolFilterLevel.AllowLightSignedApks
+        val unavailable = evaluate(state = null, level = level)
+        val noBundle = evaluate(state = TrustState(null, setOf(stampCert)), level = level)
+        val fromBundle = evaluate(level = level)
+
+        assertEquals(ToolTrustContext.TrustUnavailable, unavailable.trustContext)
+        assertEquals(LightInstallDecision.Deny(DenyReason.TrustUnavailable), unavailable.decision)
+        assertEquals(ToolTrustContext.NoBundle, noBundle.trustContext)
+        assertEquals(LightInstallDecision.Allow, noBundle.decision)
+        assertEquals(ToolTrustContext.FromBundle(4), fromBundle.trustContext)
+        assertEquals(LightInstallDecision.Allow, fromBundle.decision)
+    }
+
+    @Test
+    fun `purges and overrides cannot be paired with a different trust context`() {
+        val purge = LightInstallDecision.Purge("recalled", bundleVersion = 4)
+        val outcomes =
+            listOf(
+                ToolEvaluationOutcome.PolicyDecision(purge),
+                ToolEvaluationOutcome.PurgeOverridden(AdmissionException.AllowAll, purge),
+            )
+        for (outcome in outcomes) {
+            val evaluation = ToolEvaluation(
+                ToolProvenance.Unverified,
+                approvedByBundle = false,
+                trustContext = ToolTrustContext.FromBundle(4),
+                outcome = outcome,
+            )
+            for (invalidContext in listOf(
+                ToolTrustContext.TrustUnavailable,
+                ToolTrustContext.NoBundle,
+                ToolTrustContext.FromBundle(5),
+            )) {
+                assertFailsWith<IllegalArgumentException> {
+                    evaluation.copy(trustContext = invalidContext)
+                }
+            }
         }
     }
 

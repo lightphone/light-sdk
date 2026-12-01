@@ -208,7 +208,7 @@ class LightInstallPolicyTest {
                 add(
                     Case(
                         "purge and allow both match the same tool, at $level",
-                        Purge("compromised"),
+                        Purge("compromised", bundleVersion = 42),
                     ) {
                         decide(bundle = purged, level = level)
                     }
@@ -266,7 +266,7 @@ class LightInstallPolicyTest {
 
         val purged = bundle(purge = listOf(TrustPurge(toolId, "compromised")))
         assertEquals(
-            Purge("compromised"),
+            Purge("compromised", bundleVersion = 42),
             decide(
                 stamp = StampResult.NotVerified,
                 statement = statement(id = "com.renamed.tool"),
@@ -291,7 +291,7 @@ class LightInstallPolicyTest {
         val purged = bundle(purge = listOf(TrustPurge(toolId, "compromised")))
         assertEquals(Allow, decide(bundle = purged, level = AllowAllApks))
         assertEquals(
-            Purge("compromised"),
+            Purge("compromised", bundleVersion = 42),
             decide(bundle = purged, level = AllowLightApprovedApks),
         )
     }
@@ -340,7 +340,7 @@ class LightInstallPolicyTest {
                 allow = listOf(approval(artifacts = byHash)),
                 purge = listOf(TrustPurge(toolId, "compromised")),
             )
-        assertEquals(Purge("compromised"), decide(apkSha256 = hash, bundle = purged))
+        assertEquals(Purge("compromised", bundleVersion = 42), decide(apkSha256 = hash, bundle = purged))
         assertEquals(1, hashed)
     }
 
@@ -355,7 +355,7 @@ class LightInstallPolicyTest {
         for (order in listOf(purges, purges.reversed())) {
             for (level in ToolFilterLevel.entries) {
                 val expected =
-                    if (level == AllowAllApks) Allow else Purge("b-compromised")
+                    if (level == AllowAllApks) Allow else Purge("b-compromised", bundleVersion = 42)
                 assertEquals(
                     expected,
                     decide(

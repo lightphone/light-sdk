@@ -127,7 +127,7 @@ class AdmissionStoreTest {
         store.recordSuccessfulInstall(AdmissionEvaluation(LightInstallDecision.Allow, old))
         val next = record("c".repeat(64))
         assertFalse(store.hasAdmissionRecord(next.packageName, next.apkSha256, fingerprint))
-        val purge = LightInstallDecision.Purge("compromised")
+        val purge = LightInstallDecision.Purge("compromised", bundleVersion = 42)
         assertEquals(
             AdmissionOutcome.Refused(purge),
             store.admitInstalled(next.packageName, next.apkSha256, fingerprint) {
