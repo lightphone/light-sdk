@@ -13,22 +13,22 @@ Results are at `AllowLightApprovedApks` unless noted.
 | Statement edited after signing                          | the stamp covers the whole APK                   | `BadAttestation`                  |
 | Statement edited, then APK re-signed by an attacker     | the stamp is not one Light issued                | `BadAttestation`                  |
 | Statement transplanted into another APK                 | the stamp is bound to APK content                | `BadAttestation`                  |
-| Transplanted statement that survives the stamp          | statement `signerSha256` ≠ APK certificate       | `StatementNotForThisApk`          |
+| Transplanted statement that survives the stamp          | package or signer differs from the manifest APK  | `StatementNotForThisApk`          |
 | Repack that changed one `versionCode` but not the other | statement vs. manifest check                     | `VersionCodeMismatch`             |
 | Light-built but never approved                          | no `allow` entry                                 | `NotApproved` (`Allow` at `AllowLightSignedApks`) |
-| Fresh install of a superseded approved release          | approval `minVersionCode`                        | `BelowMinVersion`                 |
+| Fresh install of a release no longer listed             | no matching approved artifact                    | `NotApproved`                     |
 | Second signing key issued for an existing tool ID       | approval `signerSha256`                          | `SignerNotApprovedForTool`        |
 | Forged `approved` field in the statement                | approval is only read from the bundle            | no effect                         |
 | Unstamped APK claiming an approved tool ID              | stamp checked before approval                    | `NotLightBuilt`                   |
-| Tool ID renamed to dodge a block                        | the stamp still fails                            | `BadAttestation`                  |
-| Tool both blocked and approved                          | blocks are checked first                         | `Kill`                            |
+| Statement ID renamed to dodge a purge                   | purge uses the manifest package                  | `Purge`                           |
+| Tool both purged and approved                           | purge is checked first                           | `Purge`                           |
 
 ## Trust bundle
 
 | Attack                                          | What catches it                            | Result                      |
 |-------------------------------------------------|--------------------------------------------|-----------------------------|
 | Replaying an older bundle                       | version floor                              | `VersionNotNewer`           |
-| Lowering an approval floor with an older bundle | version floor                              | `VersionNotNewer`           |
+| Changing the allowlist with an older bundle     | version floor                              | `VersionNotNewer`           |
 | Bundle signed by a foreign key                  | pinned bundle public keys                  | `InvalidSignature`          |
 | Payload or whitespace edited after signing      | signature covers the exact bytes           | `InvalidSignature`          |
 | Signature made without the domain separator     | signature covers the separator             | `InvalidSignature`          |

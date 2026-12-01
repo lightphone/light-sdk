@@ -66,10 +66,9 @@ def portal(version: int = 1) -> dict[str, Any]:
         "allow": [{
             "toolId": "com.example.tool",
             "signerSha256": HASH_A,
-            "minVersionCode": 1,
             "approvedArtifacts": [{"buildId": "build_01"}, {"apkSha256": HASH_B}],
         }],
-        "block": [{"match": {"toolId": "com.bad.tool"}, "action": "block", "reason": "blocked"}],
+        "purge": [{"toolId": "com.bad.tool", "reason": "compromised"}],
         "trustedStampCerts": [HASH_A],
         "revokedStampCerts": [HASH_B],
     }
@@ -104,7 +103,7 @@ def test_build_reads_all_portal_fields(tmp_path: Path, keypair: tuple[Path, Path
     private, _ = keypair
     bundle, _ = build(tmp_path, private)
     result = load_json(bundle)
-    for field in ("allow", "block", "trustedStampCerts", "revokedStampCerts"):
+    for field in ("allow", "purge", "trustedStampCerts", "revokedStampCerts"):
         assert result[field] == portal()[field]
 
 
@@ -113,6 +112,43 @@ def test_build_requires_increasing_version(tmp_path: Path, keypair: tuple[Path, 
     build(tmp_path, private, portal(2))
     assert_code("bundle_version_not_newer", lambda: build(tmp_path, private, portal(2)))
     assert_code("bundle_version_not_newer", lambda: build(tmp_path, private, portal(1)))
+
+
+def test_build_preserves_purges_in_existing_output(tmp_path: Path, keypair: tuple[Path, Path]) -> None:
+    private, _ = keypair
+    bundle, signature = build(tmp_path, private)
+    original = bundle.read_bytes(), signature.read_bytes()
+    candidate = {**portal(2), "purge": []}
+    assert_code("missing_previous_purge", lambda: build(tmp_path, private, candidate))
+    assert (bundle.read_bytes(), signature.read_bytes()) == original
+
+
+def test_cli_preserves_purges_from_explicit_previous_bundle(
+    tmp_path: Path, keypair: tuple[Path, Path], capsys: Any,
+) -> None:
+    private, public = keypair
+    previous, _ = build(tmp_path, private)
+    source = tmp_path / "portal.json"
+    output = tmp_path / "new-output"
+    command = [
+        "bundle", "build", "--portal", str(source), "--output-dir", str(output),
+        "--private-key", str(private), "--previous-bundle", str(previous),
+        "--openssl", str(OPENSSL),
+    ]
+    new_purge = {"toolId": "com.other.tool", "reason": "recalled"}
+    write_json(source, {**portal(2), "purge": [new_purge]})
+    assert main(command) == 1
+    assert "missing_previous_purge: bundle drops purged tool IDs: com.bad.tool" in capsys.readouterr().err
+    assert not output.exists()
+
+    candidate = portal(2)
+    candidate["purge"].append(new_purge)
+    write_json(source, candidate)
+    assert main(command) == 0
+    result = verify_bundle(
+        bundle=output / "bundle.json", signature=output / "bundle.sig", public_keys=[public], openssl=OPENSSL,
+    )
+    assert result["purge"] == candidate["purge"]
 
 
 @pytest.mark.parametrize("edit", [lambda value: value + b" ", lambda value: value.replace(b"build_01", b"build_02")])
@@ -154,14 +190,28 @@ def test_verify_rejects_signature_without_domain_separator(tmp_path: Path, keypa
     )
 
 
-@pytest.mark.parametrize("match", [{}, {"toolId": "x", "apkSha256": HASH_A}, {"versionCode": 1}])
-def test_rejects_invalid_block_match(match: dict[str, Any]) -> None:
+@pytest.mark.parametrize("extra", [
+    {"match": {"toolId": "com.bad.tool"}},
+    {"action": "purge"},
+    {"signerSha256": HASH_A},
+    {"versionCode": 1},
+    {"apkSha256": HASH_B},
+])
+def test_rejects_extra_purge_fields(extra: dict[str, Any]) -> None:
     value = {"schemaVersion": 1, **portal()}
-    value["block"] = [{"match": match, "action": "block", "reason": "bad"}]
-    assert_code("invalid_block_match", lambda: validate_bundle(value))
+    value["purge"][0].update(extra)
+    assert_code("unknown_bundle_field", lambda: validate_bundle(value))
 
 
-@pytest.mark.parametrize("missing", ["minVersionCode", "approvedArtifacts"])
+def test_rejects_legacy_bundle_fields() -> None:
+    value = {"schemaVersion": 1, **portal(), "block": []}
+    assert_code("unknown_bundle_field", lambda: validate_bundle(value))
+    del value["block"]
+    value["allow"][0]["minVersionCode"] = 1
+    assert_code("unknown_bundle_field", lambda: validate_bundle(value))
+
+
+@pytest.mark.parametrize("missing", ["toolId", "signerSha256", "approvedArtifacts"])
 def test_rejects_missing_allow_field(missing: str) -> None:
     value = {"schemaVersion": 1, **portal()}
     del value["allow"][0][missing]
@@ -196,25 +246,17 @@ def test_failed_signing_preserves_pair_and_allows_retry(tmp_path: Path, keypair:
     assert verify_bundle(bundle=bundle, signature=signature, public_keys=[public], openssl=OPENSSL)["version"] == 2
 
 
-@pytest.mark.parametrize("action", [[], {}, None, 1, True])
-def test_malformed_action_has_typed_failure(action: Any) -> None:
+@pytest.mark.parametrize("reason", ["", [], {}, None, 1, True])
+def test_malformed_purge_reason_has_typed_failure(reason: Any) -> None:
     value = {"schemaVersion": 1, **portal()}
-    value["block"][0]["action"] = action
-    assert_code("invalid_block_action", lambda: validate_bundle(value))
+    value["purge"][0]["reason"] = reason
+    assert_code("invalid_bundle_structure", lambda: validate_bundle(value))
 
 
 @pytest.mark.parametrize("issued_at", ["yesterday", "2026-02-30T00:00:00Z", "2026-01-01T24:00:00Z"])
 def test_invalid_timestamp(issued_at: str) -> None:
     value = {"schemaVersion": 1, **portal(), "issuedAt": issued_at}
     assert_code("invalid_issued_at", lambda: validate_bundle(value))
-
-
-def test_long_bounds_and_compound_match() -> None:
-    value = {"schemaVersion": 1, **portal(9223372036854775807)}
-    value["block"][0]["match"] = {"toolId": "com.bad.tool", "versionCode": 7}
-    validate_bundle(value)
-    value["version"] += 1
-    assert_code("invalid_bundle_structure", lambda: validate_bundle(value))
 
 
 def test_newer_schema_with_unknown_field() -> None:
@@ -261,26 +303,17 @@ def test_cli_io_error(tmp_path: Path, keypair: tuple[Path, Path], capsys: Any) -
     assert "io_error:" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("field", ["version", "minVersionCode", "versionCode"])
-def test_schema_numeric_bounds_match_runtime(field: str) -> None:
+def test_schema_version_bounds_match_runtime() -> None:
     from lightsigner.bundle_format import FORMAT_ROOT
 
     schema = load_json(FORMAT_ROOT / "bundle-schema-v1.json")
     value = {"schemaVersion": 1, **portal()}
-    if field == "version":
-        constraint = schema["properties"][field]
-        target = value
-    elif field == "minVersionCode":
-        constraint = schema["$defs"]["allowEntry"]["properties"][field]
-        target = value["allow"][0]
-    else:
-        constraint = schema["$defs"]["blockEntry"]["properties"]["match"]["oneOf"][2]["properties"][field]
-        target = value["block"][0]["match"]
+    constraint = schema["properties"]["version"]
     for limit in (constraint["minimum"], constraint["maximum"]):
-        target[field] = limit
+        value["version"] = limit
         validate_bundle(value)
     for outside in (constraint["minimum"] - 1, constraint["maximum"] + 1):
-        target[field] = outside
+        value["version"] = outside
         assert_code("invalid_bundle_structure", lambda: validate_bundle(value))
 
 
@@ -307,6 +340,7 @@ def test_checked_in_vectors() -> None:
         openssl=OPENSSL,
     )
     assert valid["version"] == 42
+    assert valid["purge"] == [{"toolId": "com.bad.tool", "reason": "compromised"}]
     for name in ("edited-payload", "whitespace-edit", "foreign-key", "no-domain-separator"):
         assert_code(
             "invalid_bundle_signature",
@@ -358,7 +392,7 @@ def test_cli_verify_returns_reason_for_structural_failure(tmp_path: Path, keypai
     private, public = keypair
     bundle, signature = build(tmp_path, private)
     document = load_json(bundle)
-    document["block"][0]["match"] = {}
+    del document["purge"][0]["toolId"]
     bundle.write_bytes(json.dumps(document).encode())
     signature.write_bytes(_sign_for_test(bundle.read_bytes(), private, tmp_path))
     result = main([
@@ -369,7 +403,7 @@ def test_cli_verify_returns_reason_for_structural_failure(tmp_path: Path, keypai
         "--openssl", str(OPENSSL),
     ])
     assert result == 1
-    assert "invalid_block_match" in capsys.readouterr().err
+    assert "missing_bundle_field" in capsys.readouterr().err
 
 
 def _sign_for_test(bundle_bytes: bytes, private: Path, tmp_path: Path) -> bytes:

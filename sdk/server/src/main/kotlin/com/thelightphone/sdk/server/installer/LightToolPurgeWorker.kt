@@ -10,7 +10,6 @@ import androidx.work.*
 import com.thelightphone.sdk.server.LightSdkServer
 import com.thelightphone.sdk.server.LightSdkServer.queryInstalledClients
 import com.thelightphone.sdk.server.ToolPurgeOutcome
-import com.thelightphone.sdk.trust.BlockAction
 import com.thelightphone.sdk.trust.LightInstallDecision
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -49,10 +48,8 @@ class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
                     applicationContext,
                     packageName,
                 )
-            // A non-null Kill here can only come from an un-bypassed PolicyDecision - see the
-            // matching comment in ToolEnforcementCoordinator.
-            val kill = evaluation.decision as? LightInstallDecision.Kill
-            if (kill?.action != BlockAction.Purge || evaluation.bundleVersion == null) {
+            // Re-check that current accepted policy still calls for removal without a bypass.
+            if (evaluation.decision !is LightInstallDecision.Purge || evaluation.bundleVersion == null) {
                 LightSdkServer.toolEnforcement.onPurgeOutcome(
                     packageName,
                     attemptId,

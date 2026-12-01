@@ -32,7 +32,7 @@ enum class ToolProvenance {
  *
  * @property decision The effective admission verdict, including any bypass.
  * @property approvedByBundle Whether the bundle's allowlist covers this exact artifact, even if a
- *   block also matches.
+ *   purge also matches.
  */
 data class ToolEvaluation(
     val provenance: ToolProvenance,
@@ -48,14 +48,14 @@ data class ToolEvaluation(
             }
 
     /**
-     * Requires current bundle approval and no matching block. An admission exception alone grants
+     * Requires current bundle approval and no matching purge. An admission exception alone grants
      * no access to protected APIs.
      */
     val mayUseApprovalProtectedApi: Boolean
         get() =
             approvedByBundle &&
-                decision !is LightInstallDecision.Kill &&
-                outcome !is ToolEvaluationOutcome.BlockOverridden
+                decision !is LightInstallDecision.Purge &&
+                outcome !is ToolEvaluationOutcome.PurgeOverridden
 }
 
 sealed interface ToolEvaluationOutcome {
@@ -68,26 +68,25 @@ sealed interface ToolEvaluationOutcome {
     }
 
     /**
-     * An exception grants admission without overriding a known bundle block. This includes fallback
-     * paths where block evaluation was unavailable.
+     * An exception grants admission without overriding a known purge. This includes fallback paths
+     * where purge evaluation was unavailable.
      */
     data class ExceptionGranted(override val exception: AdmissionException) : Bypass
 
     /**
-     * An exception grants admission despite a matching bundle block. The block still prevents
+     * An exception grants admission despite a matching purge. The purge still prevents
      * access to approval-protected APIs.
      */
-    data class BlockOverridden(
+    data class PurgeOverridden(
         override val exception: AdmissionException,
-        val block: LightInstallDecision.Kill,
+        val purge: LightInstallDecision.Purge,
     ) : Bypass
 }
 
 object LightToolEvaluator {
     /**
-     * Runs the full install/runtime decision over a verified [artifact]: source-stamp trust,
-     * historical admission (so a later bundle revocation can't retroactively uninstall an
-     * already-admitted tool), bundle approval/block matching, and bypass exceptions, in that order.
+     * Evaluates [artifact] against the current trust bundle and filter, with historical admission
+     * for stamp continuity and explicit exceptions for otherwise refused artifacts.
      *
      * Null [state] means unavailable trust, not an available state with no bundle yet.
      */
@@ -126,73 +125,59 @@ object LightToolEvaluator {
         val effectiveStamp =
             if (verified != null && !stampTrusted) StampResult.NotVerified else artifact.stamp
 
-        // Local alias fixing the stamp/statement/APK identity so only filter level and bundle vary
-        // below.
-        fun decide(filter: ToolFilterLevel, bundle: LightTrustBundle?) =
-            LightInstallPolicy.decide(
-                effectiveStamp,
-                statement,
-                artifact.signerSha256,
-                { artifact.apkSha256 },
-                artifact.versionCode,
-                bundle,
-                filter,
-            )
-
-        // `normal`: the decision at the caller's actual filter level — this is what `decision` is
-        // based on.
         val normal =
             if (state == null) LightInstallDecision.Deny(DenyReason.TrustUnavailable)
-            else decide(level, state.bundle)
-        // `block`: the decision at the strictest level that still consults the bundle, computed
-        // purely to surface a kill even when `level` is lax enough (or bypassed) to otherwise
-        // allow.
-        val block =
-            if (state == null) null
             else
-                decide(ToolFilterLevel.AllowLightSignedApks, state.bundle)
-                    as? LightInstallDecision.Kill
+                LightInstallPolicy.decide(
+                    effectiveStamp,
+                    statement,
+                    artifact.packageName,
+                    artifact.signerSha256,
+                    { artifact.apkSha256 },
+                    artifact.versionCode,
+                    state.bundle,
+                    level,
+                )
+        // All Tools skips policy, but a known purge must still bar protected access.
+        val purge =
+            if (level == ToolFilterLevel.AllowAllApks)
+                LightInstallPolicy.purgeFor(state?.bundle, artifact.packageName)
+            else normal as? LightInstallDecision.Purge
 
         // A "real" Light-built artifact: trusted stamp, and the statement actually describes this
         // exact package/signer/version (not just any statement that happens to verify).
-        val structurallyValid =
+        val verifiedStatement = statement?.takeIf {
             stampTrusted &&
-                statement != null &&
-                statement.tool.id == artifact.packageName &&
-                statement.signerSha256 == artifact.signerSha256 &&
-                statement.tool.versionCode == artifact.versionCode
-        // Approval is checked with blocks cleared: `block` above already captures kill semantics,
-        // so approval itself should reflect only the bundle's `allow` list, not its `block` list.
+                it.tool.id == artifact.packageName &&
+                it.signerSha256 == artifact.signerSha256 &&
+                it.tool.versionCode == artifact.versionCode
+        }
+        // Report allowlist membership separately from the execution decision and its exceptions.
         val approved =
             state != null &&
-                structurallyValid &&
-                decide(
-                    ToolFilterLevel.AllowLightApprovedApks,
-                    state.bundle?.copy(block = emptyList()),
+                verifiedStatement != null &&
+                LightInstallPolicy.checkApproval(
+                    verifiedStatement,
+                    artifact.signerSha256,
+                    { artifact.apkSha256 },
+                    state.bundle,
                 ) == LightInstallDecision.Allow
 
         // Precedence: an explicit "allow all" always wins, then a developer's own signer, then
-        // the narrower emulator-signer carve-out (Signed level only, and never over a block).
+        // the narrower emulator-signer exception (Signed level only, and never over a purge).
         val exception =
             when {
                 level == ToolFilterLevel.AllowAllApks -> AdmissionException.AllowAll
                 developerSignerBypass -> AdmissionException.DeveloperHash
                 state != null &&
                     emulatorDevelopmentSigner &&
-                    block == null &&
+                    purge == null &&
                     level == ToolFilterLevel.AllowLightSignedApks ->
                     AdmissionException.EmulatorDevelopmentKey
                 else -> null
             }
         val decision =
             when {
-                // `normal` can only be Allow here because LightInstallPolicy saw a statement whose
-                // signer matched the APK's reported signer; if that statement names a different
-                // *package* than the one being installed, it was never authenticated for this APK.
-                normal == LightInstallDecision.Allow &&
-                    statement != null &&
-                    statement.tool.id != artifact.packageName ->
-                    LightInstallDecision.Deny(DenyReason.StatementNotForThisApk)
                 // Distinguishes "stamp verified but its cert isn't trusted" from a generic bad
                 // attestation, so callers can tell revocation apart from a broken/forged stamp.
                 normal is LightInstallDecision.Deny &&
@@ -208,15 +193,15 @@ object LightToolEvaluator {
             }
         val provenance =
             when {
-                structurallyValid -> ToolProvenance.LightStamped
+                verifiedStatement != null -> ToolProvenance.LightStamped
                 emulatorDevelopmentSigner -> ToolProvenance.EmulatorDevelopment
                 else -> ToolProvenance.Unverified
             }
         val outcome =
             when {
                 exception == null -> ToolEvaluationOutcome.PolicyDecision(decision)
-                block == null -> ToolEvaluationOutcome.ExceptionGranted(exception)
-                else -> ToolEvaluationOutcome.BlockOverridden(exception, block)
+                purge == null -> ToolEvaluationOutcome.ExceptionGranted(exception)
+                else -> ToolEvaluationOutcome.PurgeOverridden(exception, purge)
             }
         return ToolEvaluation(provenance, approved, state?.version, outcome)
     }

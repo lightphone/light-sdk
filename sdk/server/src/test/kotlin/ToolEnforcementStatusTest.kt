@@ -68,7 +68,7 @@ class ToolEnforcementStatusTest {
                             .copy(
                                 outcome =
                                     ToolEvaluationOutcome.PolicyDecision(
-                                        LightInstallDecision.Kill(BlockAction.Purge, "Unsafe tool"),
+                                        LightInstallDecision.Purge("Unsafe tool"),
                                     ),
                             ),
                 )

@@ -4,7 +4,7 @@ Tools are built and signed using Light CI infrastructure, and then verified in t
 Signing lets LightOS confirm that an APK came through Light's build pipeline and was not modified afterward.
 Android also uses the APK signing key as the app's identity, allowing updates only when they are signed by the same per-tool key.
 
-Separately, Light publishes a signed trust bundle that tells devices which tools are approved or blocked.
+Separately, Light publishes a signed trust bundle that tells devices which builds are approved and which packages are purged.
 
 ```mermaid
 flowchart LR
@@ -47,6 +47,7 @@ See [`signer/README.md`](../../signer/README.md) for commands.
 
 The device verifies the APK source stamp against its trusted stamp certificates before it
 reads the statement. It then checks the statement against the APK:
+- `tool.id` must match the manifest package name
 - `signerSha256` must match the APK certificate reported by Android
 - `tool.versionCode` must match the manifest
 

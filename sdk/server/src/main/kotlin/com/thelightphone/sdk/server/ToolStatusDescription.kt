@@ -17,7 +17,7 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
                     AdmissionException.EmulatorDevelopmentKey -> "Allowed for emulator development."
                     null -> "This tool meets your current tool settings."
                 }
-            is LightInstallDecision.Kill ->
+            is LightInstallDecision.Purge ->
                 decision.reason.ifBlank { "Restricted by the current tool policy." }
             is LightInstallDecision.Deny ->
                 when (decision.reason) {
@@ -26,8 +26,6 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
                     DenyReason.AdmissionUnavailable ->
                         "This tool's admission record could not be confirmed."
                     DenyReason.NotApproved -> "This tool is not currently approved."
-                    DenyReason.BelowMinVersion ->
-                        "This version is no longer approved. Update the tool."
                     DenyReason.SignerNotApprovedForTool ->
                         "This tool's signing key is not approved."
                     DenyReason.FilteredOut -> "Your Allowed Tools setting excludes this tool."

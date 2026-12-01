@@ -55,10 +55,9 @@ bundle: dict[str, object] = {
     "allow": [{
         "toolId": "com.example.tool",
         "signerSha256": A,
-        "minVersionCode": 7,
         "approvedArtifacts": [{"buildId": "build_01H"}, {"apkSha256": B}],
     }],
-    "block": [{"match": {"toolId": "com.bad.tool"}, "action": "purge", "reason": "compromised"}],
+    "purge": [{"toolId": "com.bad.tool", "reason": "compromised"}],
     "trustedStampCerts": [A, C],
     "revokedStampCerts": [A, B],
 }
