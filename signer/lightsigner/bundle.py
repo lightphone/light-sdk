@@ -33,7 +33,10 @@ def load_json(path: Path) -> Any:
         raise SignerError("invalid_json", f"could not read {path}: {error}") from error
 
 
-def build_bundle(*, portal: Path, output_dir: Path, private_key: Path, openssl: Path) -> bytes:
+def build_bundle(
+    *, portal: Path, output_dir: Path, private_key: Path, openssl: Path,
+    previous_bundle: Path | None = None,
+) -> bytes:
     source = _object(load_json(portal), "portal input")
     _exact_fields(source, REQUIRED_BUNDLE_FIELDS - {"schemaVersion"}, "portal input")
     bundle: dict[str, Any] = {
@@ -46,9 +49,13 @@ def build_bundle(*, portal: Path, output_dir: Path, private_key: Path, openssl: 
         "revokedStampCerts": source.get("revokedStampCerts"),
     }
     validate_bundle(bundle)
-    output_dir.mkdir(parents=True, exist_ok=True)
     bundle_path = output_dir / "bundle.json"
-    _require_newer_version(bundle["version"], bundle_path)
+    baselines = {previous_bundle} if previous_bundle is not None else set()
+    if bundle_path.exists():
+        baselines.add(bundle_path)
+    for baseline in sorted(baselines):
+        _require_policy_continuity(bundle, validate_bundle(load_json(baseline)))
+    output_dir.mkdir(parents=True, exist_ok=True)
     bundle_bytes = json.dumps(bundle, indent=2, sort_keys=True).encode("utf-8") + b"\n"
     # Prepare both files before replacing the published pair; signing failure
     # must not advance the directory's version floor.
@@ -138,12 +145,13 @@ def validate_bundle(value: Any) -> dict[str, Any]:
     return bundle
 
 
-def _require_newer_version(version: int, bundle_path: Path) -> None:
-    if not bundle_path.exists():
-        return
-    previous = validate_bundle(load_json(bundle_path))
+def _require_policy_continuity(bundle: dict[str, Any], previous: dict[str, Any]) -> None:
+    version = bundle["version"]
     if version <= previous["version"]:
         raise SignerError("bundle_version_not_newer", f"version {version} must exceed previous version {previous['version']}")
+    missing = {entry["toolId"] for entry in previous["purge"]} - {entry["toolId"] for entry in bundle["purge"]}
+    if missing:
+        raise SignerError("missing_previous_purge", f"bundle drops purged tool IDs: {', '.join(sorted(missing))}")
 
 
 def _sign(openssl: Path, private_key: Path, payload: bytes) -> bytes:

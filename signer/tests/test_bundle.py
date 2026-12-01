@@ -114,6 +114,43 @@ def test_build_requires_increasing_version(tmp_path: Path, keypair: tuple[Path, 
     assert_code("bundle_version_not_newer", lambda: build(tmp_path, private, portal(1)))
 
 
+def test_build_preserves_purges_in_existing_output(tmp_path: Path, keypair: tuple[Path, Path]) -> None:
+    private, _ = keypair
+    bundle, signature = build(tmp_path, private)
+    original = bundle.read_bytes(), signature.read_bytes()
+    candidate = {**portal(2), "purge": []}
+    assert_code("missing_previous_purge", lambda: build(tmp_path, private, candidate))
+    assert (bundle.read_bytes(), signature.read_bytes()) == original
+
+
+def test_cli_preserves_purges_from_explicit_previous_bundle(
+    tmp_path: Path, keypair: tuple[Path, Path], capsys: Any,
+) -> None:
+    private, public = keypair
+    previous, _ = build(tmp_path, private)
+    source = tmp_path / "portal.json"
+    output = tmp_path / "new-output"
+    command = [
+        "bundle", "build", "--portal", str(source), "--output-dir", str(output),
+        "--private-key", str(private), "--previous-bundle", str(previous),
+        "--openssl", str(OPENSSL),
+    ]
+    new_purge = {"toolId": "com.other.tool", "reason": "recalled"}
+    write_json(source, {**portal(2), "purge": [new_purge]})
+    assert main(command) == 1
+    assert "missing_previous_purge: bundle drops purged tool IDs: com.bad.tool" in capsys.readouterr().err
+    assert not output.exists()
+
+    candidate = portal(2)
+    candidate["purge"].append(new_purge)
+    write_json(source, candidate)
+    assert main(command) == 0
+    result = verify_bundle(
+        bundle=output / "bundle.json", signature=output / "bundle.sig", public_keys=[public], openssl=OPENSSL,
+    )
+    assert result["purge"] == candidate["purge"]
+
+
 @pytest.mark.parametrize("edit", [lambda value: value + b" ", lambda value: value.replace(b"build_01", b"build_02")])
 def test_verify_rejects_edited_bytes(tmp_path: Path, keypair: tuple[Path, Path], edit: Any) -> None:
     private, public = keypair
