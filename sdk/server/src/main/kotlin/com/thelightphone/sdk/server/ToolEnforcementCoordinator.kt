@@ -79,90 +79,71 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
 
     @Synchronized
     fun reconcile(packageName: String, evaluation: ToolEvaluation): ToolEnforcementResult {
-        val failures = mutableListOf<String>()
-        fun attempt(operation: String, action: () -> Unit): Boolean =
-            try {
-                action()
-                true
-            } catch (error: Exception) {
-                failures += "$operation: ${error.message ?: error.javaClass.simpleName}"
-                false
-            }
-        // The evaluator has already checked continuity; both current and retained admissions
-        // keep ordinary SDK access. Approval-protected APIs check approval independently.
         if (evaluation.decision == LightInstallDecision.Allow) {
-            val owned =
-                try {
-                    backend.ownedRestriction(packageName)
-                } catch (error: Exception) {
-                    permitted -= packageName
-                    return ToolEnforcementResult(
-                        packageName,
-                        evaluation,
-                        ToolContainment.Failed,
-                        listOf("read restriction: ${error.message ?: error.javaClass.simpleName}"),
-                    )
-                }
-            if (owned != null) {
-                val stillOwned =
-                    try {
-                        backend.restrictionStillOwned(owned)
-                    } catch (_: Exception) {
-                        false
-                    }
-                if (!stillOwned) {
-                    permitted -= packageName
-                    return ToolEnforcementResult(
-                        packageName,
-                        evaluation,
-                        ToolContainment.OwnershipConflict,
-                    )
-                }
-                if (!attempt("restore") { backend.restore(owned) }) {
-                    permitted -= packageName
-                    return ToolEnforcementResult(
-                        packageName,
-                        evaluation,
-                        ToolContainment.Failed,
-                        failures,
-                    )
-                }
-            }
-            if (
-                !attempt("allow SDK authorization") { backend.allowSdkAuthorization(packageName) }
-            ) {
-                permitted -= packageName
-                return ToolEnforcementResult(
-                    packageName,
-                    evaluation,
-                    ToolContainment.Failed,
-                    failures,
-                )
-            }
-            permitted += packageName
-            return ToolEnforcementResult(packageName, evaluation, ToolContainment.Allowed)
+            // don't grant SDK access until any restriction we own has been lifted
+            val result = restoreAccess(packageName, evaluation)
+            if (result.containment == ToolContainment.Allowed) permitted += packageName
+            else permitted -= packageName
+            return result
         }
 
+        // close the SDK gate before cleanup or changes to the package
         permitted -= packageName
-        attempt("revoke SDK authorization") { backend.revokeSdkAuthorization(packageName) }
-        attempt("cleanup host resources") { backend.cleanupHostResources(packageName) }
-        // A bypass surfaces as Allow, so only an effective purge can request removal.
-        val purgeDecision = evaluation.decision is LightInstallDecision.Purge
-        val purge = purgeDecision && evaluation.bundleVersion != null
-        if (purgeDecision && !purge) {
+        return restrictAccess(packageName, evaluation)
+    }
+
+    private fun restoreAccess(packageName: String, evaluation: ToolEvaluation): ToolEnforcementResult {
+        val failures = mutableListOf<String>()
+        fun result(containment: ToolContainment) =
+            ToolEnforcementResult(packageName, evaluation, containment, failures.toList())
+
+        val owned =
+            try {
+                backend.ownedRestriction(packageName)
+            } catch (error: Exception) {
+                failures += "read restriction: ${error.message ?: error.javaClass.simpleName}"
+                return result(ToolContainment.Failed)
+            }
+        if (owned != null) {
+            // don't undo a restriction if we can't prove we still own it
+            val stillOwned =
+                try {
+                    backend.restrictionStillOwned(owned)
+                } catch (_: Exception) {
+                    false
+                }
+            if (!stillOwned) return result(ToolContainment.OwnershipConflict)
+            if (!attempt(failures, "restore") { backend.restore(owned) })
+                return result(ToolContainment.Failed)
+        }
+        if (!attempt(failures, "allow SDK authorization") { backend.allowSdkAuthorization(packageName) })
+            return result(ToolContainment.Failed)
+        return result(ToolContainment.Allowed)
+    }
+
+    private fun restrictAccess(packageName: String, evaluation: ToolEvaluation): ToolEnforcementResult {
+        val failures = mutableListOf<String>()
+        attempt(failures, "revoke SDK authorization") { backend.revokeSdkAuthorization(packageName) }
+        attempt(failures, "cleanup host resources") { backend.cleanupHostResources(packageName) }
+
+        // a purge without a bundle version can disable the tool, not uninstall it
+        val hasPurgeDecision = evaluation.decision is LightInstallDecision.Purge
+        val canRequestPurge = hasPurgeDecision && evaluation.bundleVersion != null
+        if (hasPurgeDecision && !canRequestPurge) {
             failures += "purge lacks matching accepted policy evidence"
         }
+        val disableOperation = if (canRequestPurge) "disable pending purge" else "disable"
+        attempt(failures, disableOperation) { backend.disable(packageName) }
+
+        // still ask for removal if disabling failed
         var purgeAttemptId: String? = null
-        val platformSucceeded =
-            if (purge) {
-                val disabled = attempt("disable pending purge") { backend.disable(packageName) }
-                val requested = attempt("purge") { purgeAttemptId = backend.purge(packageName) }
-                disabled && requested
-            } else attempt("disable") { backend.disable(packageName) }
+        if (canRequestPurge) {
+            attempt(failures, "purge") { purgeAttemptId = backend.purge(packageName) }
+        }
         val containment =
             when {
-                !platformSucceeded || failures.isNotEmpty() -> ToolContainment.Failed
-                purge -> ToolContainment.PurgeRequested
+                failures.isNotEmpty() -> ToolContainment.Failed
+                canRequestPurge -> ToolContainment.PurgeRequested
                 else -> ToolContainment.Disabled
             }
         return ToolEnforcementResult(
@@ -173,4 +154,13 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
             purgeAttemptId,
         )
     }
+
+    private fun attempt(failures: MutableList<String>, operation: String, action: () -> Unit): Boolean =
+        try {
+            action()
+            true
+        } catch (error: Exception) {
+            failures += "$operation: ${error.message ?: error.javaClass.simpleName}"
+            false
+        }
 }

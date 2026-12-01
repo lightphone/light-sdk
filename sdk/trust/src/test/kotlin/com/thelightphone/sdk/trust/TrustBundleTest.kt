@@ -103,6 +103,18 @@ class TrustBundleTest {
         assertEquals(TrustFailure.InvalidSignature, failure(LightTrustStore.open(verifier(), memory, emptySet(), image)))
     }
 
+    @Test
+    fun `open does not write when the image bundle is already on disk`() {
+        val image = fixture("valid")
+        val disk = SignedTrustBundle(image.bytes, image.signature)
+        val memory = Memory().apply { record = disk; fail = true }
+
+        val store = success(LightTrustStore.open(verifier(), memory, emptySet(), image))
+        assertEquals(42L, store.state().version)
+        assertSame(disk, memory.record)
+        assertEquals(0, memory.writes)
+    }
+
     private fun resource(name: String) =
         checkNotNull(javaClass.getResourceAsStream("/bundle/$name"))
             .use { it.readBytes() }
