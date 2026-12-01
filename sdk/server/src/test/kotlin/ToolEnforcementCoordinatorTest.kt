@@ -117,6 +117,21 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
+    fun `failed disable still requests purge but does not report successful containment`() {
+        val backend = Backend().apply { failDisable = true }
+        val purge =
+            denied.copy(
+                outcome = ToolEvaluationOutcome.PolicyDecision(LightInstallDecision.Purge("withdrawn")),
+                bundleVersion = 7,
+            )
+        val result = ToolEnforcementCoordinator(backend).reconcile("tool", purge)
+        assertEquals(listOf("revoke", "cleanup", "disable", "purge"), backend.events)
+        assertEquals(ToolContainment.Failed, result.containment)
+        assertEquals("attempt", result.purgeAttemptId)
+        assertEquals(listOf("disable pending purge: permission denied"), result.failures)
+    }
+
+    @Test
     fun `cleanup failure does not skip disabling or pretend containment succeeded`() {
         val backend = Backend().apply { failCleanup = true }
         val result = ToolEnforcementCoordinator(backend).reconcile("tool", denied)

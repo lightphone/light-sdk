@@ -86,6 +86,8 @@ private constructor(
         )
 
     companion object {
+        private data class VerifiedBundle(val signed: SignedTrustBundle, val bundle: LightTrustBundle)
+
         fun open(
             verifier: LightTrustBundleVerifier,
             persistence: TrustPersistence,
@@ -101,38 +103,32 @@ private constructor(
                 } catch (_: Exception) {
                     return TrustResult.Failure(TrustFailure.PersistenceFailed)
                 }
-            var initial: LightTrustBundle? = null
-            var winner: SignedTrustBundle? = null
+            var winner: VerifiedBundle? = null
+            // check the disk bundle even if it's older; a bad signature isn't a missing file
             for (record in listOfNotNull(imageBundle, disk)) {
-                when (val result = verifier.verify(record.bytes, record.signature)) {
-                    is TrustResult.Failure -> return result
-                    is TrustResult.Success -> {
-                        val floor = initial?.version
-                        if (floor == null || result.value.version > floor) {
-                            initial = result.value
-                            winner = record
-                        }
+                val bundle =
+                    when (val result = verifier.verify(record.bytes, record.signature)) {
+                        is TrustResult.Failure -> return result
+                        is TrustResult.Success -> result.value
                     }
+                // the image goes first, so it wins when the versions tie
+                if (winner == null || bundle.version > winner.bundle.version) {
+                    winner = VerifiedBundle(record, bundle)
                 }
             }
-            if (
-                winner != null &&
-                    winner !== disk &&
-                    (disk == null ||
-                        !winner.bytes.contentEquals(disk.bytes) ||
-                        !winner.signature.contentEquals(disk.signature))
-            ) {
+            // save the chosen bundle before serving it so its version floor survives restart
+            if (winner != null && (disk == null || !winner.signed.hasSameContent(disk))) {
                 try {
-                    persistence.write(winner)
+                    persistence.write(winner.signed)
                 } catch (_: TrustWriteDurabilityUnknown) {
                     return TrustResult.Failure(
-                        TrustFailure.PersistenceDurabilityUnknown(checkNotNull(initial).version)
+                        TrustFailure.PersistenceDurabilityUnknown(winner.bundle.version)
                     )
                 } catch (_: Exception) {
                     return TrustResult.Failure(TrustFailure.PersistenceFailed)
                 }
             }
-            return TrustResult.Success(LightTrustStore(verifier, persistence, imagePins, initial))
+            return TrustResult.Success(LightTrustStore(verifier, persistence, imagePins, winner?.bundle))
         }
     }
 }

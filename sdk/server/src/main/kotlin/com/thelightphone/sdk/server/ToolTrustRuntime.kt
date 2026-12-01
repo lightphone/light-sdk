@@ -47,8 +47,8 @@ class InMemoryStampCache : StampCache {
  * to keep running after an install policy change.
  *
  * @param verifier checks the APK's Light source stamp.
- * @param trustState current trust bundle + trusted stamp certs ()`null` means trust is unavailable)
- * @param admissionStore durable record of past successful admissions ()`null` means no persistence
+ * @param trustState current trust bundle + trusted stamp certs (`null` means trust is unavailable)
+ * @param admissionStore durable record of past successful admissions (`null` means no persistence
  *   is configured)
  * @param developerSignerBypass returns true for a (package, signer cert) pair that should always
  *   install, e.g. a developer's own signing key.
@@ -73,15 +73,8 @@ class ToolTrustRuntime(
                 ?: AdmissionRemovalOutcome.PersistenceFailed
     }
 
-    /**
-     * Evaluate if a package with the given metadata is allowed at a certain client filter level.
-     *
-     * Any unexpected failure (unreadable file, a throwing verifier, a persistence error) denies the
-     * tool with [DenyReason.ArtifactUnavailable]. [ClientFilterLevel.AllowAllApks] and a matching
-     * [developerSignerBypass] always resolve to Allow, since neither is supposed to depend on the
-     * artifact being readable.
-     */
-    override fun evaluate(meta: LightSdkServer.ApkMetadata, level: ClientFilterLevel): ToolEvaluation =
+    /** Reads the APK, evaluates it, and confirms admission for installed APKs when required. */
+    override fun evaluate(meta: LightSdkServer.ApkMetadata, level: ClientFilterLevel): ToolEvaluation {
         try {
             val signer =
                 meta.signingCertSha256.singleOrNull() ?: error("Expected one current signer")
@@ -96,32 +89,20 @@ class ToolTrustRuntime(
 
             val artifact =
                 try {
-                    val installationFingerprint =
-                        if (meta.isInstalled)
-                            InstallationFingerprint(
-                                meta.apkPaths.single(),
-                                meta.firstInstallTime,
-                                meta.lastUpdateTime,
-                            )
-                        else null
-                    readArtifact(meta, signer)
-                        .copy(installationFingerprint = installationFingerprint)
+                    val fingerprint = meta.installationFingerprint()
+                    readArtifact(meta, signer).copy(installationFingerprint = fingerprint)
                 } catch (error: Exception) {
-                    // if there's a bypass, allow regardless of the exception.
-                    // this is not applied before because we want the proper evaluation result
-                    // regardless of the bypass
-                    if (level == ClientFilterLevel.AllowAllApks || developerBypass) {
-                        val bypassException =
-                            if (level == ClientFilterLevel.AllowAllApks) AdmissionException.AllowAll
-                            else AdmissionException.DeveloperHash
-                        return exceptionWithoutArtifact(bypassException, state?.version)
-                    }
-                    throw error
+                    // try to read the APK even with a bypass so we can still report approval and purge
+                    val exception =
+                        when {
+                            level == ClientFilterLevel.AllowAllApks -> AdmissionException.AllowAll
+                            developerBypass -> AdmissionException.DeveloperHash
+                            else -> throw error
+                        }
+                    return exceptionWithoutArtifact(exception, state?.version)
                 }
 
-            // convenience method that populate the LightToolEvaluator inputs,
-            // except the admission record, which might change between other `evaluate` calls.
-            fun evaluate(admission: AdmissionRecord?) =
+            fun evaluateWithAdmission(admission: AdmissionRecord?) =
                 LightToolEvaluator.evaluate(
                     artifact = artifact,
                     state = state,
@@ -131,79 +112,65 @@ class ToolTrustRuntime(
                     emulatorDevelopmentSigner = emulatorSigner,
                 )
 
-            // Install and update candidates are archives: never inherit the installed APK's record.
-            val existingAdmission =
-                if (meta.isInstalled) admissionStore?.admissionOf(meta.packageName) else null
-            val initial = evaluate(existingAdmission)
+            // an install or update candidate can't borrow the installed APK's admission
+            if (!meta.isInstalled) return evaluateWithAdmission(null)
 
-            // Only a current policy allow can earn a record, not an exception or retained admission.
-            val skipsAdmissionWrite =
-                !meta.isInstalled ||
-                    initial.outcome !is ToolEvaluationOutcome.PolicyDecision ||
-                    initial.decision != LightInstallDecision.Allow
-            if (skipsAdmissionWrite) {
-                initial
-            } else {
-                // The store reuses a matching record. Otherwise it checks fresh policy before
-                // recording admission for this installation.
-                val outcome =
-                    admissionStore?.admitInstalled(
-                        meta.packageName,
-                        artifact.apkSha256,
-                        artifact.installationFingerprint,
-                    ) {
-
-                        // A new admission record must stand on its own.
-                        val fresh = evaluate(null)
-                        val record =
-                            if (
-                                fresh.outcome is ToolEvaluationOutcome.PolicyDecision &&
-                                    fresh.decision == LightInstallDecision.Allow
-                            )
-                                AdmissionRecord(
-                                    meta.packageName,
-                                    artifact.apkSha256,
-                                    signer,
-                                    (artifact.statement as? StatementReadResult.Present)
-                                        ?.statement
-                                        ?.tool
-                                        ?.id,
-                                    meta.versionCode,
-                                    state?.version,
-                                    level,
-                                    Clock.System.now(),
-                                    installationFingerprint = artifact.installationFingerprint,
-                                )
-                            else null
-                        AdmissionEvaluation(fresh.decision, record)
-                    }
-                when (outcome) {
-                    // Use the record returned under the store's lock.
-                    is AdmissionOutcome.Admitted -> evaluate(outcome.record)
-                    // the fresh re-check inside admitInstalled failed policy.
-                    is AdmissionOutcome.Refused ->
-                        initial.copy(
-                            outcome = ToolEvaluationOutcome.PolicyDecision(outcome.decision)
-                        )
-                    // don't return allow decisions that weren't persisted
-                    else ->
-                        initial.copy(
-                            outcome =
-                                ToolEvaluationOutcome.PolicyDecision(
-                                    LightInstallDecision.Deny(DenyReason.AdmissionUnavailable)
-                                )
-                        )
-                }
-            }
+            val initial = evaluateWithAdmission(admissionStore?.admissionOf(artifact.packageName))
+            // a bypass or retained admission can't earn a new record
+            if (!initial.isAllowedByPolicy()) return initial
+            return confirmAdmission(artifact, level, initial, ::evaluateWithAdmission)
         } catch (_: Exception) {
-            // Anything unexpected (bad metadata, a crashing verifier, etc.) fails closed, except
-            // that
-            // AllowAllApks must still mean "don't check anything" even when evaluation itself blew
-            // up.
-            if (level == ClientFilterLevel.AllowAllApks)
-                exceptionWithoutArtifact(AdmissionException.AllowAll)
-            else unavailable(DenyReason.ArtifactUnavailable)
+            // only All Tools can allow an APK after an unexpected evaluation failure
+            return unavailableOrAllowAll(level, DenyReason.ArtifactUnavailable)
         }
+    }
+
+    private fun confirmAdmission(
+        artifact: ToolArtifact,
+        level: ClientFilterLevel,
+        initial: ToolEvaluation,
+        evaluate: (AdmissionRecord?) -> ToolEvaluation,
+    ): ToolEvaluation {
+        val outcome =
+            admissionStore?.admitInstalled(
+                artifact.packageName,
+                artifact.apkSha256,
+                artifact.installationFingerprint,
+            ) {
+                // if the store has no matching record, the APK has to pass on its own
+                val fresh = evaluate(null)
+                val record =
+                    if (fresh.isAllowedByPolicy())
+                        AdmissionRecord(
+                            packageName = artifact.packageName,
+                            apkSha256 = artifact.apkSha256,
+                            signerSha256 = artifact.signerSha256,
+                            toolId = (artifact.statement as? StatementReadResult.Present)?.statement?.tool?.id,
+                            versionCode = artifact.versionCode,
+                            admittedUnderBundleVersion = fresh.bundleVersion,
+                            admittedUnderLevel = level,
+                            admittedAt = Clock.System.now(),
+                            installationFingerprint = artifact.installationFingerprint,
+                        )
+                    else null
+                AdmissionEvaluation(fresh.decision, record)
+            }
+        val refusal =
+            when (outcome) {
+                is AdmissionOutcome.Admitted -> return evaluate(outcome.record)
+                is AdmissionOutcome.Refused -> outcome.decision
+                // don't allow the APK if the store couldn't confirm admission
+                else -> LightInstallDecision.Deny(DenyReason.AdmissionUnavailable)
+            }
+        return initial.copy(outcome = ToolEvaluationOutcome.PolicyDecision(refusal))
+    }
+
+    private fun ToolEvaluation.isAllowedByPolicy(): Boolean =
+        (outcome as? ToolEvaluationOutcome.PolicyDecision)?.decision == LightInstallDecision.Allow
+
+    private fun LightSdkServer.ApkMetadata.installationFingerprint(): InstallationFingerprint? =
+        if (isInstalled) InstallationFingerprint(apkPaths.single(), firstInstallTime, lastUpdateTime)
+        else null
 
     /**
      * Reads, hashes, and verifies the APK named by [meta], reusing the cached [ToolArtifact] is
