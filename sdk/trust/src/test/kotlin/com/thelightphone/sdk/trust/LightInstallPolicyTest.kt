@@ -7,7 +7,7 @@ import com.thelightphone.sdk.shared.ToolFilterLevel.AllowLightSignedApks
 import com.thelightphone.sdk.shared.ToolFilterLevel.ExcludeAllApks
 import com.thelightphone.sdk.trust.LightInstallDecision.Allow
 import com.thelightphone.sdk.trust.LightInstallDecision.Deny
-import com.thelightphone.sdk.trust.LightInstallDecision.Kill
+import com.thelightphone.sdk.trust.LightInstallDecision.Purge
 import kotlin.test.*
 
 class LightInstallPolicyTest {
@@ -15,7 +15,6 @@ class LightInstallPolicyTest {
     private val attackerKey = "b".repeat(64)
     private val stampCert = "c".repeat(64)
     private val apkHash = "d".repeat(64)
-    private val otherApkHash = "e".repeat(64)
     private val toolId = "com.example.tool"
     private val buildId = "build_01H"
     private val verified = StampResult.Verified(stampCert, emptyList())
@@ -39,14 +38,13 @@ class LightInstallPolicyTest {
     private fun approval(
         toolId: String = this.toolId,
         signerSha256: String = appKey,
-        minVersionCode: Long = 7,
         artifacts: List<ApprovedArtifact> = listOf(ApprovedArtifact.BuildId(buildId)),
-    ) = TrustApproval(toolId, signerSha256, minVersionCode, artifacts)
+    ) = TrustApproval(toolId, signerSha256, artifacts)
 
     private fun bundle(
         allow: List<TrustApproval> = listOf(approval()),
-        block: List<TrustBlock> = emptyList(),
-    ) = LightTrustBundle(1, 42, "2026-08-25T00:00:00Z", allow, block, setOf(stampCert), emptySet())
+        purge: List<TrustPurge> = emptyList(),
+    ) = LightTrustBundle(1, 42, "2026-08-25T00:00:00Z", allow, purge, setOf(stampCert), emptySet())
 
     /**
      * The default [apkSha256] fails the test if it is called, so every case that does not
@@ -62,10 +60,12 @@ class LightInstallPolicyTest {
         manifestVersionCode: Long = 7,
         bundle: LightTrustBundle? = bundle(),
         level: ToolFilterLevel = AllowLightApprovedApks,
+        packageName: String = toolId,
     ) =
         LightInstallPolicy.decide(
             stamp,
             statement,
+            packageName,
             signerSha256,
             apkSha256,
             manifestVersionCode,
@@ -81,11 +81,7 @@ class LightInstallPolicyTest {
 
     @Test
     fun `threat matrix`() {
-        val blocked =
-            bundle(
-                block =
-                    listOf(TrustBlock(BlockMatch.ToolId(toolId), BlockAction.Purge, "compromised"))
-            )
+        val purged = bundle(purge = listOf(TrustPurge(toolId, "compromised")))
         val cases = buildList {
             // A self-signed developer build carries no stamp and no statement.
             for (level in listOf(ExcludeAllApks, AllowLightApprovedApks, AllowLightSignedApks)) {
@@ -147,13 +143,12 @@ class LightInstallPolicyTest {
                 }
             )
 
-            // An append-only artifact list would keep every release ever approved installable.
             add(
                 Case(
-                    "fresh install of a superseded approved release",
-                    Deny(DenyReason.BelowMinVersion),
+                    "fresh install of a release no longer listed",
+                    Deny(DenyReason.NotApproved),
                 ) {
-                    decide(bundle = bundle(allow = listOf(approval(minVersionCode = 9))))
+                    decide(statement = statement(buildId = "retired"))
                 }
             )
 
@@ -209,45 +204,16 @@ class LightInstallPolicyTest {
                     decide(bundle = bundle(allow = listOf(approval(toolId = "com.other.tool"))))
                 }
             )
-            add(
-                Case("versionCode exactly at the floor", Allow) {
-                    decide(bundle = bundle(allow = listOf(approval(minVersionCode = 7))))
-                }
-            )
-            add(
-                Case("versionCode one below the floor", Deny(DenyReason.BelowMinVersion)) {
-                    decide(bundle = bundle(allow = listOf(approval(minVersionCode = 8))))
-                }
-            )
-            for (level in listOf(AllowLightApprovedApks, AllowLightSignedApks)) {
+            for (level in listOf(AllowLightApprovedApks, AllowLightSignedApks, ExcludeAllApks)) {
                 add(
                     Case(
-                        "block and allow both match the same tool, at $level",
-                        Kill(BlockAction.Purge, "compromised"),
+                        "purge and allow both match the same tool, at $level",
+                        Purge("compromised"),
                     ) {
-                        decide(bundle = blocked, level = level)
+                        decide(bundle = purged, level = level)
                     }
                 )
             }
-            // The only block kind that has to pay for its own match.
-            add(
-                Case("block matching on the APK hash alone", Kill(BlockAction.Purge, "hashed")) {
-                    decide(
-                        apkSha256 = { apkHash },
-                        bundle =
-                            bundle(
-                                block =
-                                    listOf(
-                                        TrustBlock(
-                                            BlockMatch.ApkSha256(apkHash),
-                                            BlockAction.Purge,
-                                            "hashed",
-                                        )
-                                    )
-                            ),
-                    )
-                }
-            )
             add(
                 Case(
                     "a fully approved tool at the most restrictive level",
@@ -283,10 +249,7 @@ class LightInstallPolicyTest {
     }
 
     @Test
-    fun `an unverified statement can only make the decision stricter`() {
-        // Block matching reads toolId before the stamp is checked. An attacker who
-        // controls that field can therefore only match a block and kill their own
-        // APK; approval is read after provenance, so it can never be reached this way.
+    fun `an unverified statement cannot confer approval or change purge identity`() {
         val claimed = statement(id = toolId, signerSha256 = attackerKey)
         for (level in listOf(ExcludeAllApks, AllowLightApprovedApks, AllowLightSignedApks)) {
             assertEquals(
@@ -301,33 +264,35 @@ class LightInstallPolicyTest {
             )
         }
 
-        // Dropping toolId to dodge a block buys nothing either: provenance still fails.
-        val blocked =
-            bundle(
-                block =
-                    listOf(TrustBlock(BlockMatch.ToolId(toolId), BlockAction.Block, "compromised"))
-            )
+        val purged = bundle(purge = listOf(TrustPurge(toolId, "compromised")))
+        assertEquals(
+            Purge("compromised"),
+            decide(
+                stamp = StampResult.NotVerified,
+                statement = statement(id = "com.renamed.tool"),
+                signerSha256 = attackerKey,
+                manifestVersionCode = 99,
+                bundle = purged,
+            ),
+        )
         assertEquals(
             Deny(DenyReason.BadAttestation),
             decide(
                 stamp = StampResult.NotVerified,
-                statement = statement(id = "com.renamed.tool"),
-                bundle = blocked,
+                statement = claimed,
+                packageName = "com.renamed.tool",
+                bundle = purged,
             ),
         )
     }
 
     @Test
     fun `the permissive level reports what a stricter one would have done`() {
-        val blocked =
-            bundle(
-                block =
-                    listOf(TrustBlock(BlockMatch.ToolId(toolId), BlockAction.Purge, "compromised"))
-            )
-        assertEquals(Allow, decide(bundle = blocked, level = AllowAllApks))
+        val purged = bundle(purge = listOf(TrustPurge(toolId, "compromised")))
+        assertEquals(Allow, decide(bundle = purged, level = AllowAllApks))
         assertEquals(
-            Kill(BlockAction.Purge, "compromised"),
-            decide(bundle = blocked, level = AllowLightApprovedApks),
+            Purge("compromised"),
+            decide(bundle = purged, level = AllowLightApprovedApks),
         )
     }
 
@@ -361,130 +326,46 @@ class LightInstallPolicyTest {
         assertEquals(Allow, decide(apkSha256 = hash, bundle = both))
         assertEquals(0, hashed)
 
-        // A hash purge must be checked even when a cheaper identity block matches.
-        val mixedBlocks =
-            bundle(
-                block =
-                    listOf(
-                        TrustBlock(BlockMatch.ApkSha256(apkHash), BlockAction.Purge, "hashed"),
-                        TrustBlock(
-                            BlockMatch.SignerSha256(appKey),
-                            BlockAction.Block,
-                            "compromised",
-                        ),
-                    )
-            )
-        assertEquals(
-            Kill(BlockAction.Purge, "hashed"),
-            decide(apkSha256 = hash, bundle = mixedBlocks),
-        )
-        assertEquals(1, hashed)
-        hashed = 0
-
-        // Only an apkSha256 entry left to try.
+        // Two hashes to compare, but only one read of the APK.
         val byHash =
-            listOf(ApprovedArtifact.BuildId("build_other"), ApprovedArtifact.ApkSha256(apkHash))
+            listOf(ApprovedArtifact.ApkSha256("e".repeat(64)), ApprovedArtifact.ApkSha256(apkHash))
         assertEquals(
             Allow,
             decide(apkSha256 = hash, bundle = bundle(allow = listOf(approval(artifacts = byHash)))),
         )
         assertEquals(1, hashed)
 
-        // A block matched on something free never reaches the hash.
-        hashed = 0
-        val freeBlock =
-            bundle(
-                block =
-                    listOf(
-                        TrustBlock(
-                            BlockMatch.SignerSha256(appKey),
-                            BlockAction.Block,
-                            "compromised",
-                        )
-                    )
-            )
-        assertEquals(
-            Kill(BlockAction.Block, "compromised"),
-            decide(apkSha256 = hash, bundle = freeBlock),
-        )
-        assertEquals(0, hashed)
-
-        // A block that only the hash can match still costs exactly one hash.
-        hashed = 0
-        val killedByHash =
-            bundle(
-                block =
-                    listOf(TrustBlock(BlockMatch.ApkSha256(apkHash), BlockAction.Purge, "hashed"))
-            )
-        assertEquals(
-            Kill(BlockAction.Purge, "hashed"),
-            decide(apkSha256 = hash, bundle = killedByHash),
-        )
-        assertEquals(1, hashed)
-
-        // A block and an approval both needing the hash share the one result.
-        hashed = 0
-        val hashBlock =
+        val purged =
             bundle(
                 allow = listOf(approval(artifacts = byHash)),
-                block =
-                    listOf(
-                        TrustBlock(
-                            BlockMatch.ApkSha256(otherApkHash),
-                            BlockAction.Block,
-                            "compromised",
-                        )
-                    ),
+                purge = listOf(TrustPurge(toolId, "compromised")),
             )
-        assertEquals(Allow, decide(apkSha256 = hash, bundle = hashBlock))
+        assertEquals(Purge("compromised"), decide(apkSha256 = hash, bundle = purged))
         assertEquals(1, hashed)
     }
 
     @Test
-    fun `purge and deterministic reason win across all match forms and bundle permutations`() {
-        val blocks =
+    fun `purge precedes the stamp and selects a deterministic matching reason`() {
+        val purges =
             listOf(
-                TrustBlock(BlockMatch.SignerSha256(appKey), BlockAction.Block, "a-block"),
-                TrustBlock(BlockMatch.ToolId(toolId), BlockAction.Purge, "z-purge"),
-                TrustBlock(BlockMatch.ToolVersion(toolId, 7), BlockAction.Block, "b-block"),
-                TrustBlock(BlockMatch.ApkSha256(apkHash), BlockAction.Purge, "a-purge"),
+                TrustPurge("com.other.tool", "a-unrelated"),
+                TrustPurge(toolId, "z-recalled"),
+                TrustPurge(toolId, "b-compromised"),
             )
-        fun permutations(entries: List<TrustBlock>): List<List<TrustBlock>> =
-            if (entries.isEmpty()) listOf(emptyList())
-            else
-                entries.flatMap { chosen ->
-                    permutations(entries - chosen).map { listOf(chosen) + it }
-                }
-        for (order in permutations(blocks)) {
+        for (order in listOf(purges, purges.reversed())) {
             for (level in ToolFilterLevel.entries) {
                 val expected =
-                    if (level == AllowAllApks) Allow else Kill(BlockAction.Purge, "a-purge")
+                    if (level == AllowAllApks) Allow else Purge("b-compromised")
                 assertEquals(
                     expected,
                     decide(
-                        bundle = bundle(block = order),
+                        bundle = bundle(purge = order),
                         level = level,
-                        apkSha256 = { apkHash },
-                        stamp = StampResult.NotVerified,
+                        statement = null,
+                        stamp = StampResult.NotPresent,
                     ),
                 )
             }
-        }
-    }
-
-    @Test
-    fun `block reason is stable when there is no matching purge`() {
-        val blocks =
-            listOf(
-                TrustBlock(BlockMatch.ToolId(toolId), BlockAction.Block, "z-block"),
-                TrustBlock(BlockMatch.ApkSha256(apkHash), BlockAction.Block, "a-block"),
-                TrustBlock(BlockMatch.ApkSha256(otherApkHash), BlockAction.Purge, "nonmatching"),
-            )
-        for (order in listOf(blocks, blocks.reversed())) {
-            assertEquals(
-                Kill(BlockAction.Block, "a-block"),
-                decide(bundle = bundle(block = order), apkSha256 = { apkHash }),
-            )
         }
     }
 
@@ -512,19 +393,7 @@ class LightInstallPolicyTest {
                 bundle(
                     allow =
                         listOf(approval(artifacts = listOf(ApprovedArtifact.ApkSha256(apkHash)))),
-                    block =
-                        listOf(
-                            TrustBlock(
-                                BlockMatch.ToolId("com.bad.tool"),
-                                BlockAction.Purge,
-                                "compromised",
-                            ),
-                            TrustBlock(
-                                BlockMatch.ApkSha256(apkHash),
-                                BlockAction.Block,
-                                "compromised",
-                            ),
-                        ),
+                    purge = listOf(TrustPurge("com.bad.tool", "compromised")),
                 ),
             )
         for (stamp in stamps) for (statement in statements) for (bundle in bundles) {
@@ -535,6 +404,7 @@ class LightInstallPolicyTest {
                         LightInstallPolicy.decide(
                             stamp,
                             statement,
+                            statement?.tool?.id ?: toolId,
                             signer,
                             { apkHash },
                             version,

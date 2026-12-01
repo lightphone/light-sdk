@@ -35,7 +35,7 @@ class LightToolEvaluatorTest {
             4,
             "2026-11-17T00:00:00Z",
             listOf(
-                TrustApproval("example.tool", signer, 0, listOf(ApprovedArtifact.BuildId("build")))
+                TrustApproval("example.tool", signer, listOf(ApprovedArtifact.BuildId("build")))
             ),
             emptyList(),
             setOf(stampCert),
@@ -177,21 +177,8 @@ class LightToolEvaluatorTest {
 
     @Test
     fun `execution bypass preserves current approval and block inspection`() {
-        val kill = LightInstallDecision.Kill(BlockAction.Purge, "recalled")
-        val blocked =
-            state.copy(
-                bundle =
-                    bundle.copy(
-                        block =
-                            listOf(
-                                TrustBlock(
-                                    BlockMatch.SignerSha256(signer),
-                                    kill.action,
-                                    kill.reason,
-                                )
-                            )
-                    )
-            )
+        val kill = LightInstallDecision.Purge("recalled")
+        val blocked = state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, kill.reason))))
         val policy = evaluate(state = blocked, admission = record)
         assertEquals(ToolEvaluationOutcome.PolicyDecision(kill), policy.outcome)
         assertTrue(policy.approvedByBundle)
@@ -255,21 +242,8 @@ class LightToolEvaluatorTest {
             LightInstallDecision.Allow,
             evaluate(artifact = unsigned, emulator = true).decision,
         )
-        val blocked =
-            state.copy(
-                bundle =
-                    bundle.copy(
-                        block =
-                            listOf(
-                                TrustBlock(
-                                    BlockMatch.SignerSha256(signer),
-                                    BlockAction.Block,
-                                    "blocked",
-                                )
-                            )
-                    )
-            )
-        assertIs<LightInstallDecision.Kill>(
+        val blocked = state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, "recalled"))))
+        assertIs<LightInstallDecision.Purge>(
             evaluate(
                     artifact = unsigned,
                     emulator = true,

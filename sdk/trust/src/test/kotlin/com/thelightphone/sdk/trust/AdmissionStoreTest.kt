@@ -127,11 +127,11 @@ class AdmissionStoreTest {
         store.recordSuccessfulInstall(AdmissionEvaluation(LightInstallDecision.Allow, old))
         val next = record("c".repeat(64))
         assertFalse(store.hasAdmissionRecord(next.packageName, next.apkSha256, fingerprint))
-        val kill = LightInstallDecision.Kill(BlockAction.Block, "blocked")
+        val purge = LightInstallDecision.Purge("compromised")
         assertEquals(
-            AdmissionOutcome.Refused(kill),
+            AdmissionOutcome.Refused(purge),
             store.admitInstalled(next.packageName, next.apkSha256, fingerprint) {
-                AdmissionEvaluation(kill, null)
+                AdmissionEvaluation(purge, null)
             },
         )
     }

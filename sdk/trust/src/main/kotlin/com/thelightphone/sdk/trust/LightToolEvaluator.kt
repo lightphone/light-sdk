@@ -54,7 +54,7 @@ data class ToolEvaluation(
     val mayUseApprovalProtectedApi: Boolean
         get() =
             approvedByBundle &&
-                decision !is LightInstallDecision.Kill &&
+                decision !is LightInstallDecision.Purge &&
                 outcome !is ToolEvaluationOutcome.BlockOverridden
 }
 
@@ -79,7 +79,7 @@ sealed interface ToolEvaluationOutcome {
      */
     data class BlockOverridden(
         override val exception: AdmissionException,
-        val block: LightInstallDecision.Kill,
+        val block: LightInstallDecision.Purge,
     ) : Bypass
 }
 
@@ -132,6 +132,7 @@ object LightToolEvaluator {
             LightInstallPolicy.decide(
                 effectiveStamp,
                 statement,
+                artifact.packageName,
                 artifact.signerSha256,
                 { artifact.apkSha256 },
                 artifact.versionCode,
@@ -151,7 +152,7 @@ object LightToolEvaluator {
             if (state == null) null
             else
                 decide(ToolFilterLevel.AllowLightSignedApks, state.bundle)
-                    as? LightInstallDecision.Kill
+                    as? LightInstallDecision.Purge
 
         // A "real" Light-built artifact: trusted stamp, and the statement actually describes this
         // exact package/signer/version (not just any statement that happens to verify).
@@ -168,7 +169,7 @@ object LightToolEvaluator {
                 structurallyValid &&
                 decide(
                     ToolFilterLevel.AllowLightApprovedApks,
-                    state.bundle?.copy(block = emptyList()),
+                    state.bundle?.copy(purge = emptyList()),
                 ) == LightInstallDecision.Allow
 
         // Precedence: an explicit "allow all" always wins, then a developer's own signer, then

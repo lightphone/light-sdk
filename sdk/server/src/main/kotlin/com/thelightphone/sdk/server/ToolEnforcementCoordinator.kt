@@ -1,6 +1,5 @@
 package com.thelightphone.sdk.server
 
-import com.thelightphone.sdk.trust.BlockAction
 import com.thelightphone.sdk.trust.InstallationFingerprint
 import com.thelightphone.sdk.trust.LightInstallDecision
 import com.thelightphone.sdk.trust.ToolEvaluation
@@ -145,12 +144,10 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
         permitted -= packageName
         attempt("revoke SDK authorization") { backend.revokeSdkAuthorization(packageName) }
         attempt("cleanup host resources") { backend.cleanupHostResources(packageName) }
-        // Bypass outcomes always surface as Allow via the `decision` getter, so a non-null
-        // Kill here can only come from an un-bypassed PolicyDecision - already corroborated
-        // by the accepted bundle policy itself, with nothing separate left to cross-check.
-        val kill = evaluation.decision as? LightInstallDecision.Kill
-        val purge = kill?.action == BlockAction.Purge && evaluation.bundleVersion != null
-        if (kill?.action == BlockAction.Purge && !purge) {
+        // A bypass surfaces as Allow, so only an effective purge can request removal.
+        val purgeDecision = evaluation.decision is LightInstallDecision.Purge
+        val purge = purgeDecision && evaluation.bundleVersion != null
+        if (purgeDecision && !purge) {
             failures += "purge lacks matching accepted policy evidence"
         }
         var purgeAttemptId: String? = null

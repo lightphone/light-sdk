@@ -78,14 +78,14 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
-    fun `purge requires matching accepted block and reports request rather than completed uninstall`() {
-        val kill = LightInstallDecision.Kill(BlockAction.Purge, "withdrawn")
+    fun `purge requires an accepted bundle and reports request rather than completed uninstall`() {
+        val purge = LightInstallDecision.Purge("withdrawn")
         for (version in listOf(null, 7L)) {
             val backend = Backend()
             val coordinator = ToolEnforcementCoordinator(backend)
             val evaluation =
                 denied.copy(
-                    outcome = ToolEvaluationOutcome.PolicyDecision(kill),
+                    outcome = ToolEvaluationOutcome.PolicyDecision(purge),
                     bundleVersion = version,
                 )
             val result = coordinator.reconcile("tool", evaluation)

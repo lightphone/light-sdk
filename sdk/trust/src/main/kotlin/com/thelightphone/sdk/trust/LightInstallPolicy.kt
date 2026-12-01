@@ -3,7 +3,7 @@ package com.thelightphone.sdk.trust
 import com.thelightphone.sdk.shared.ToolFilterLevel
 import com.thelightphone.sdk.trust.LightInstallDecision.Allow
 import com.thelightphone.sdk.trust.LightInstallDecision.Deny
-import com.thelightphone.sdk.trust.LightInstallDecision.Kill
+import com.thelightphone.sdk.trust.LightInstallDecision.Purge
 
 /** Closed so callers assert on *why* an APK was refused and render a stable UI key. */
 enum class DenyReason {
@@ -45,9 +45,6 @@ enum class DenyReason {
     /** No approval for this tool, or none covering this artifact. */
     NotApproved,
 
-    /** Superseded by the approval's version floor. */
-    BelowMinVersion,
-
     /** The tool is approved, but under a different app key than this APK carries. */
     SignerNotApprovedForTool,
 }
@@ -57,7 +54,7 @@ sealed interface LightInstallDecision {
 
     data class Deny(val reason: DenyReason) : LightInstallDecision
 
-    data class Kill(val action: BlockAction, val reason: String) : LightInstallDecision
+    data class Purge(val reason: String) : LightInstallDecision
 }
 
 object LightInstallPolicy {
@@ -66,33 +63,26 @@ object LightInstallPolicy {
      *
      * `AllowAllApks` installs anything without consulting the rules. To tell a user what a stricter
      * level would have done with the same APK, call this again with that level. The reason is in
-     * the returned `Deny` or `Kill`.
+     * the returned `Deny` or `Purge`.
      */
     fun decide(
         stamp: StampResult,
         statement: LightTrustStatement?,
+        packageName: String,
         signerSha256: String,
         apkSha256: () -> String,
         manifestVersionCode: Long,
         bundle: LightTrustBundle?,
         level: ToolFilterLevel,
     ): LightInstallDecision {
-        // hashing the APK is the most expensive computation in this method,
-        // and it's used for both block and approve logic
-        val lazyApkSha256 = lazy(LazyThreadSafetyMode.NONE, apkSha256)
-
         // allowing all apks bypasses every check
         if (level == ToolFilterLevel.AllowAllApks) {
             return Allow
         }
 
-        // a blocked tool is killed however well-formed it is, so check it before anything.
-        // `toolId` and `versionCode` come from a statement nothing has authenticated yet.
-        // safe in one direction only: approval is read after the stamp check,
-        // so a forged `toolId` can kill its own APK but can never buy an install
-        blockMatching(bundle, statement, signerSha256, lazyApkSha256)?.let {
-            return Kill(it.action, it.reason)
-        }
+        // Use the APK's manifest package, not an unauthenticated statement claim.
+        // A purged package stays purged even if repackaged without its Light stamp.
+        purgeFor(bundle, packageName)?.let { return it }
 
         when (stamp) {
             is StampResult.Verified -> Unit
@@ -108,9 +98,7 @@ object LightInstallPolicy {
             return Deny(DenyReason.NotLightBuilt)
         }
 
-        // signerSha256 is the cert hash reported by Android,
-        // and the hash baked in the statement should match it
-        if (statement.signerSha256 != signerSha256) {
+        if (statement.tool.id != packageName || statement.signerSha256 != signerSha256) {
             return Deny(DenyReason.StatementNotForThisApk)
         }
 
@@ -123,7 +111,7 @@ object LightInstallPolicy {
             ToolFilterLevel.AllowLightSignedApks -> Allow
             ToolFilterLevel.ExcludeAllApks -> Deny(DenyReason.FilteredOut)
             ToolFilterLevel.AllowLightApprovedApks ->
-                checkApproval(statement, signerSha256, lazyApkSha256, bundle)
+                checkApproval(statement, signerSha256, apkSha256, bundle)
             ToolFilterLevel.AllowAllApks -> Allow
         }
     }
@@ -131,7 +119,7 @@ object LightInstallPolicy {
     private fun checkApproval(
         statement: LightTrustStatement,
         signerSha256: String,
-        apkSha256: Lazy<String>,
+        apkSha256: () -> String,
         bundle: LightTrustBundle?,
     ): LightInstallDecision {
         val approval = bundle?.allow?.firstOrNull { it.toolId == statement.tool.id }
@@ -143,11 +131,6 @@ object LightInstallPolicy {
             return Deny(DenyReason.SignerNotApprovedForTool)
         }
 
-        // a fresh install can't take a tool back to a superseded version
-        if (statement.tool.versionCode < approval.minVersionCode) {
-            return Deny(DenyReason.BelowMinVersion)
-        }
-
         // `buildId` comes with the statement, so it is free to compare
         val artifacts = approval.approvedArtifacts
         if (artifacts.any { it is ApprovedArtifact.BuildId && it.value == statement.buildId }) {
@@ -155,70 +138,17 @@ object LightInstallPolicy {
         }
 
         // only now is the full apk hash worth paying for
-        if (artifacts.any { it is ApprovedArtifact.ApkSha256 && it.value == apkSha256.value }) {
+        val hash by lazy(LazyThreadSafetyMode.NONE, apkSha256)
+        if (artifacts.any { it is ApprovedArtifact.ApkSha256 && it.value == hash }) {
             return Allow
         }
 
         return Deny(DenyReason.NotApproved)
     }
 
-    /**
-     * Checks on the trust bundle if an apk is blocked. The trust bundle can match on different
-     * parameters, and we just need one of them to match.
-     */
-    private fun blockMatching(
-        bundle: LightTrustBundle?,
-        statement: LightTrustStatement?,
-        signerSha256: String,
-        apkSha256: Lazy<String>,
-    ): TrustBlock? {
-        val blocks = bundle?.block.orEmpty()
-        val toolId = statement?.tool?.id
-        val versionCode = statement?.tool?.versionCode
-
-        // purge outranks block; equal action ties break on reason, lexicographically
-        val severity =
-            compareBy<TrustBlock> { if (it.action == BlockAction.Purge) 0 else 1 }
-                .thenBy { it.reason }
-
-        // Strongest match among the identity (non-hash) forms — never needs the hash.
-        val strongestIdentityMatchingBlock =
-            blocks
-                .asSequence()
-                .filter {
-                    when (val match = it.match) {
-                        is BlockMatch.SignerSha256 -> match.value == signerSha256
-                        is BlockMatch.ToolId -> match.value == toolId
-                        is BlockMatch.ToolVersion ->
-                            match.toolId == toolId && match.versionCode == versionCode
-                        is BlockMatch.ApkSha256 -> false
-                    }
-                }
-                .minWithOrNull(severity)
-
-        // A hash entry can only win if even its strongest possible (action, reason)
-        // beats the identity winner. Otherwise the hash is never needed.
-        val hashBlocks = blocks.filter { it.match is BlockMatch.ApkSha256 }
-        val strongestHashCandidate = hashBlocks.minWithOrNull(severity)
-        if (
-            strongestIdentityMatchingBlock != null &&
-                (strongestHashCandidate == null ||
-                    severity.compare(strongestHashCandidate, strongestIdentityMatchingBlock) >= 0)
-        ) {
-            return strongestIdentityMatchingBlock
-        }
-
-        // Only now is the hash worth paying for. A matching hash entry can still win.
-        var winner = strongestIdentityMatchingBlock
-        for (block in hashBlocks) {
-            val hashBlock = block.match as BlockMatch.ApkSha256
-            if (
-                hashBlock.value == apkSha256.value &&
-                    (winner == null || severity.compare(block, winner) < 0)
-            ) {
-                winner = block
-            }
-        }
-        return winner
-    }
+    internal fun purgeFor(bundle: LightTrustBundle?, packageName: String): Purge? =
+        bundle?.purge?.asSequence()
+            ?.filter { it.toolId == packageName }
+            ?.minByOrNull { it.reason }
+            ?.let { Purge(it.reason) }
 }

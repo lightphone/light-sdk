@@ -88,13 +88,13 @@ object LightTrustBundleParser {
                 }
             }
             if (artifacts.isEmpty()) invalid("approvedArtifacts")
-            TrustApproval(entry.string("toolId"), entry.hash("signerSha256"), 0, frozen(artifacts))
+            TrustApproval(entry.string("toolId"), entry.hash("signerSha256"), frozen(artifacts))
         }
         if (approvals.map { it.toolId }.distinct().size != approvals.size) invalid("duplicate allow toolId")
         val purges = root.field("purge").array("purge").map { raw ->
             val entry = raw.obj("purge")
             entry.fields("toolId", "reason")
-            TrustBlock(BlockMatch.ToolId(entry.string("toolId")), BlockAction.Purge, entry.string("reason"))
+            TrustPurge(entry.string("toolId"), entry.string("reason"))
         }
         LightTrustBundle(1, root.number("version"), root.timestamp(), frozen(approvals), frozen(purges),
             root.certs("trustedStampCerts"), root.certs("revokedStampCerts"))
