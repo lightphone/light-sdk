@@ -59,6 +59,9 @@ class EmulatorApplication : Application(), Configuration.Provider {
 
     val lightAudioManager by lazy { LightAudioManager(this) }
     val deviceKeyHandler by lazy { EmulatorDeviceKeyHandler(lightAudioManager) }
+    val homeScreenSettings by lazy {
+        HomeScreenSettings(getSharedPreferences("emulator-home-screen", MODE_PRIVATE))
+    }
     lateinit var platformMediaSessions: PlatformMediaSessionObserver
         private set
 

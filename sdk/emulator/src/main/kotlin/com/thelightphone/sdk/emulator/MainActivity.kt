@@ -54,6 +54,7 @@ import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     val lightAudioManager get() = (application as EmulatorApplication).lightAudioManager
     val platformMediaSessions get() = (application as EmulatorApplication).platformMediaSessions
+    val homeScreenSettings get() = (application as EmulatorApplication).homeScreenSettings
     val backupSettingsViewModel get() = (application as EmulatorApplication).backupSettingsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,8 +100,12 @@ class MainActivity : ComponentActivity() {
         when (val navSnapshot = currentNav) {
             Nav.LockScreen -> {
                 val mediaSession by platformMediaSessions.state.collectAsState()
+                val dateDisplayed by homeScreenSettings.dateDisplayed.collectAsState()
+                val audioDetailsEnabled by homeScreenSettings.audioDetailsEnabled.collectAsState()
                 LightLockscreen(
                     mediaSession = mediaSession,
+                    dateDisplayed = dateDisplayed,
+                    audioDetailsEnabled = audioDetailsEnabled,
                     onMediaControl = { it.send(platformMediaSessions) },
                     onMediaOpen = platformMediaSessions::open,
                 ) {
@@ -146,6 +152,7 @@ class MainActivity : ComponentActivity() {
                 EmulatorSettings(
                     serverSettings,
                     emulatorSettingsAudio,
+                    homeScreenSettings,
                     navSnapshot,
                     backupSettingsViewModel,
                 ) {
@@ -233,6 +240,8 @@ private fun ToolList(
 @Composable
 private fun LightLockscreen(
     mediaSession: PlatformMediaSession?,
+    dateDisplayed: Boolean,
+    audioDetailsEnabled: Boolean,
     onMediaControl: (MediaControl) -> Unit,
     onMediaOpen: () -> Unit,
     onUnlockClicked: () -> Unit,
@@ -259,12 +268,22 @@ private fun LightLockscreen(
                 }
             }
             val formatter = remember { DateTimeFormatter.ofPattern("h:mm") }
+            val dateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d") }
+            var date by remember { mutableStateOf(LocalDate.now()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    date = LocalDate.now()
+                    delay(60_000)
+                }
+            }
             val clock = @Composable { LightText(time.format(formatter), variant = LightTextVariant.Title) }
             // Like LightOS, the clock's position follows whether a session existed when the lock
             // screen opened, so stopping playback doesn't reflow the screen until it reopens.
             val hadMediaSessionAtOpen = remember { mediaSession != null }
-            // LightOS's date line, blank by default, still takes its space
-            val dateLine = @Composable { LightText(" ", variant = LightTextVariant.Copy) }
+            // the date line keeps its space while hidden, so nothing moves when it's toggled
+            val dateLine = @Composable {
+                LightText(if (dateDisplayed) date.format(dateFormatter) else " ", variant = LightTextVariant.Copy)
+            }
             if (hadMediaSessionAtOpen) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -277,7 +296,7 @@ private fun LightLockscreen(
                     dateLine()
                     Spacer(Modifier.height(0.29f.gridUnitsAsDp()))
                     clock()
-                    PlatformMediaSessionControls(mediaSession, onMediaControl, onMediaOpen)
+                    PlatformMediaSessionControls(mediaSession, audioDetailsEnabled, onMediaControl, onMediaOpen)
                 }
             } else {
                 Column(
@@ -295,7 +314,7 @@ private fun LightLockscreen(
                         if (mediaSession == null) {
                             Spacer(Modifier.height(3f.gridUnitsAsDp()))
                         } else {
-                            PlatformMediaSessionControls(mediaSession, onMediaControl, onMediaOpen)
+                            PlatformMediaSessionControls(mediaSession, audioDetailsEnabled, onMediaControl, onMediaOpen)
                         }
                     }
                 }
@@ -314,7 +333,7 @@ private fun LightLockscreen(
 @Composable
 fun LockScreenPreview() {
     LightTheme(colors = LightThemeColors.Dark) {
-        LightLockscreen(null, {}, {}) { }
+        LightLockscreen(null, dateDisplayed = false, audioDetailsEnabled = true, {}, {}) { }
     }
 }
 
@@ -322,6 +341,6 @@ fun LockScreenPreview() {
 @Composable
 fun LockScreenPreviewLight() {
     LightTheme(colors = LightThemeColors.Light) {
-        LightLockscreen(previewSession("music", playing = true), {}, {}) { }
+        LightLockscreen(previewSession("music", playing = true), dateDisplayed = true, audioDetailsEnabled = true, {}, {}) { }
     }
 }

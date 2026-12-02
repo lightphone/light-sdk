@@ -35,7 +35,7 @@ import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlinx.coroutines.flow.StateFlow
 
 enum class EmulatorSettingsNav {
-    Root, FilterLevel, Keyboard, ForceFocus, Notifications, Backups
+    Root, FilterLevel, Keyboard, ForceFocus, Notifications, HomeScreen, Backups
 }
 
 val ClientFilterLevel.label: String
@@ -57,6 +57,7 @@ val ForceFocusLevel.label: String
 fun EmulatorSettings(
     settings: LightSdkServerSettings,
     emulatorSettingsAudio: EmulatorSettingsAudio,
+    homeScreenSettings: HomeScreenSettings,
     startingNav: Nav.Settings,
     backupSettingsViewModel: BackupSettingsViewModel,
     onRootBackPressed: () -> Unit,
@@ -132,6 +133,16 @@ fun EmulatorSettings(
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .clickable { nav = EmulatorSettingsNav.HomeScreen }
+                            .then(rowPadding)
+                    ) {
+                        Column {
+                            LightText("Home Screen", variant = LightTextVariant.Copy)
+                        }
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
                             .clickable { nav = EmulatorSettingsNav.Backups }
                             .then(rowPadding)
                     ) {
@@ -161,6 +172,8 @@ fun EmulatorSettings(
             }
 
             EmulatorSettingsNav.Keyboard -> KeyboardSettings(settings, subscreenBackPressed)
+
+            EmulatorSettingsNav.HomeScreen -> HomeScreenSettingsScreen(homeScreenSettings, subscreenBackPressed)
 
             EmulatorSettingsNav.Notifications -> {
                 val volume by emulatorSettingsAudio.ringerVolume.collectAsState()

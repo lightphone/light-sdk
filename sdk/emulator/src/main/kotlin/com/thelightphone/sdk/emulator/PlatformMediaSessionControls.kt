@@ -47,11 +47,13 @@ enum class MediaControl(
  * Standby controls: ±15s for speech, previous/next otherwise, and Stop while
  * paused. Slots the session doesn't support stay blank, and both metadata
  * lines always take their space, so nothing moves as the session changes.
+ * [showMetadata] follows LightOS's Audio Details setting.
  * Renders nothing without a [session].
  */
 @Composable
 fun PlatformMediaSessionControls(
     session: PlatformMediaSession?,
+    showMetadata: Boolean,
     onControl: (MediaControl) -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,14 +78,16 @@ fun PlatformMediaSessionControls(
                 }
             }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .lightClickable(onClick = onOpen)
-                .padding(top = 1.7f.gridUnitsAsDp())
-        ) {
-            MetadataLine(firstLine)
-            MetadataLine(secondLine)
+        if (showMetadata) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .lightClickable(onClick = onOpen)
+                    .padding(top = 1.7f.gridUnitsAsDp())
+            ) {
+                MetadataLine(firstLine)
+                MetadataLine(secondLine)
+            }
         }
     }
 }
@@ -135,7 +139,7 @@ internal fun previewSession(usage: String, playing: Boolean) = PlatformMediaSess
 @Composable
 fun PlatformMediaSessionControlsMusicPreview() {
     LightTheme(colors = LightThemeColors.Dark) {
-        Surface { PlatformMediaSessionControls(previewSession("music", playing = true), {}, {}) }
+        Surface { PlatformMediaSessionControls(previewSession("music", playing = true), true, {}, {}) }
     }
 }
 
@@ -143,6 +147,6 @@ fun PlatformMediaSessionControlsMusicPreview() {
 @Composable
 fun PlatformMediaSessionControlsSpeechPreview() {
     LightTheme(colors = LightThemeColors.Light) {
-        Surface { PlatformMediaSessionControls(previewSession("speech", playing = false), {}, {}) }
+        Surface { PlatformMediaSessionControls(previewSession("speech", playing = false), true, {}, {}) }
     }
 }
