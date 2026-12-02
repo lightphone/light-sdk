@@ -48,7 +48,7 @@ enum class EmulatorSettingsNav {
 val ClientFilterLevel.label: String
     get() =
         when (this) {
-            ClientFilterLevel.ExcludeAllApks -> "Default Only"
+            ClientFilterLevel.ExcludeAllApks -> "No Installs or Updates"
             ClientFilterLevel.AllowLightApprovedApks -> "Community Tools"
             ClientFilterLevel.AllowLightSignedApks -> "Built with SDK"
             ClientFilterLevel.AllowAllApks -> "All Tools"
