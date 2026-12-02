@@ -63,6 +63,7 @@ class LightAudioPlayer internal constructor(
     private val _currentMediaItemIndex = MutableStateFlow(NO_MEDIA_ITEM)
     private val _queue = MutableStateFlow<List<LightQueueItem>>(emptyList())
     private val _error = MutableStateFlow<LightAudioError?>(null)
+    private var currentVolume = 1f
     private val commands = PendingPlayerCommands()
     private var positionJob: Job? = null
     private var player: Player? = null
@@ -144,6 +145,10 @@ class LightAudioPlayer internal constructor(
                 }
             }
 
+            override fun onVolumeChanged(volume: Float) {
+                currentVolume = volume
+            }
+
             override fun onPlayerErrorChanged(error: PlaybackException?) {
                 _error.value = error?.toLightAudioError(connectedPlayer)
             }
@@ -156,6 +161,7 @@ class LightAudioPlayer internal constructor(
         _isPlaying.value = state.isPlaying
         _playWhenReady.value = state.playWhenReady
         _playbackState.value = state.playbackState
+        currentVolume = state.volume
         _error.value = connectedPlayer.playerError?.toLightAudioError(connectedPlayer)
         if (state.isPlaying) {
             startPositionUpdates()
@@ -194,6 +200,15 @@ class LightAudioPlayer internal constructor(
             val speed = value.coerceAtLeast(MIN_SPEED)
             commands.dispatch { it.playbackParameters = PlaybackParameters(speed) }
             field = speed
+        }
+
+    /** This player's volume, clamped to `0..1`. Does not change the phone's volume. */
+    var volume: Float
+        get() = currentVolume
+        set(value) {
+            val volume = value.coerceIn(0f, 1f)
+            commands.dispatch { it.volume = volume }
+            currentVolume = volume
         }
 
     /** Replaces the queue with [file] and prepares it for playback. */
@@ -536,6 +551,7 @@ internal data class ConnectedPlayerState(
     val isPlaying: Boolean,
     val playWhenReady: Boolean,
     val playbackState: LightPlaybackState,
+    val volume: Float,
 )
 
 internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState(
@@ -546,6 +562,7 @@ internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState
     isPlaying = isPlaying,
     playWhenReady = playWhenReady,
     playbackState = playbackStateFor(playbackState),
+    volume = volume,
 )
 
 /**

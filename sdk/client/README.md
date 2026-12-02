@@ -132,6 +132,7 @@ player.play()
 - Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. For large edits, such as a shuffle, use `addMediaItems` and `replaceMediaItems`: each makes one queue update, however many items change. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
 - Pass `startPositionMs` to `setMediaQueue` to resume partway through an item. Calling `seekTo` straight afterwards goes to `0`, because the duration isn't known yet.
 - Set `speed` to change playback rate; values at or below zero clamp to the minimum supported rate.
+- Set `volume`, from `0` to `1`, to turn this player down without changing the phone's volume.
 - Use `setSource(File)` as a convenience for a one-item local-file queue.
 - Playback requests audio focus automatically.
 - If focus is unavailable, `play()` does nothing.
@@ -241,7 +242,7 @@ The player `availability` field exposes the connection lifecycle:
 
 `awaitReady()` suspends through initialization and returns `true` only when the player reaches `Ready`. It returns `false` if the connection is refused or the player is released first.
 
-A non-empty queue belongs to the surviving service. Reuse it instead of setting the queue again, which would replace live playback. Position, duration, playing state, `playWhenReady`, `playbackState`, queue, queue index, and playback error are populated when the controller connects.
+A non-empty queue belongs to the surviving service. Reuse it instead of setting the queue again, which would replace live playback. Position, duration, playing state, `playWhenReady`, `playbackState`, `volume`, queue, queue index, and playback error are populated when the controller connects.
 Once the service stops, the next player is fresh and restoring its queue and position is the tool's responsibility.
 
 `release()` disconnects a detached handle but does not stop its playback.

@@ -69,6 +69,7 @@ class LightAudioPlayerTest {
                 "isPlaying" -> false
                 "getPlayWhenReady" -> true
                 "getPlaybackState" -> Player.STATE_BUFFERING
+                "getVolume" -> 0.5f
                 else -> null
             }
         } as Player
@@ -82,6 +83,7 @@ class LightAudioPlayerTest {
                 isPlaying = false,
                 playWhenReady = true,
                 playbackState = LightPlaybackState.Buffering,
+                volume = 0.5f,
             ),
             livePlayer.snapshotState(),
         )
@@ -101,6 +103,7 @@ class LightAudioPlayerTest {
                 "isPlaying" -> false
                 "getPlayWhenReady" -> false
                 "getPlaybackState" -> Player.STATE_IDLE
+                "getVolume" -> 1f
                 else -> null
             }
         } as Player
