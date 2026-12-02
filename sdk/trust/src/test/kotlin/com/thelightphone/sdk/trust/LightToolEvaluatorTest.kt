@@ -384,17 +384,24 @@ class LightToolEvaluatorTest {
     }
 
     @Test
-    fun `Light-signed tools cannot override a purge`() {
+    fun `Light-signed tools override a purge`() {
         val unstamped =
             artifact.copy(stamp = StampResult.NotPresent, statement = StatementReadResult.Absent)
         val purged =
             state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, "recalled"))))
         for (level in ToolFilterLevel.entries - ToolFilterLevel.AllowAllApks) {
-            assertIs<LightInstallDecision.Purge>(
-                evaluate(artifact = unstamped, light = true, level = level, state = purged).decision,
+            val result = evaluate(artifact = unstamped, light = true, level = level, state = purged)
+            assertEquals(LightInstallDecision.Allow, result.decision, "$level")
+            assertEquals(
+                AdmissionException.LightSigned,
+                (result.outcome as ToolEvaluationOutcome.PurgeOverridden).exception,
                 "$level",
             )
+            assertFalse(result.mayUseApprovalProtectedApi)
         }
+        assertIs<LightInstallDecision.Purge>(
+            evaluate(artifact = unstamped, level = ToolFilterLevel.AllowLightSignedApks, state = purged).decision
+        )
         assertEquals(
             AdmissionException.AllowAll,
             (evaluate(artifact = unstamped, light = true, level = ToolFilterLevel.AllowAllApks, state = purged)

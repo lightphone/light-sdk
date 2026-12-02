@@ -5,12 +5,48 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Process
 import androidx.work.*
 import com.thelightphone.sdk.server.LightSdkServer
 import com.thelightphone.sdk.server.LightSdkServer.queryInstalledClients
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+
+internal enum class PurgeUninstallCheck {
+    // the package was already uninstalled
+    AlreadyRemoved,
+
+    // being extra-careful here: the package is LightOS or has system UID
+    Protected,
+
+    // the package is not a Light SDK tool (it was when the purge was queued)
+    NotAnSdkTool,
+
+    // none of the above, the tool can be uninstalled
+    Removable,
+}
+
+/**
+ * Runs at the start of every purge attempt, after the bundle has already decided the tool must go,
+ * and answers if it's safe to ask Android to uninstall this package.
+ *
+ * Purges are irreversible, so it doesn't hurt to run a check before requesting the uninstall.
+ */
+internal fun checkPurgeUninstall(
+    packageName: String,
+    hostPackageName: String,
+    hostUid: Int,
+    uid: Int?,
+    isInstalledSdkTool: () -> Boolean,
+): PurgeUninstallCheck =
+    when {
+        uid == null -> PurgeUninstallCheck.AlreadyRemoved
+        packageName == hostPackageName || uid == hostUid || uid == Process.SYSTEM_UID ->
+            PurgeUninstallCheck.Protected
+        !isInstalledSdkTool() -> PurgeUninstallCheck.NotAnSdkTool
+        else -> PurgeUninstallCheck.Removable
+    }
 
 class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
     Worker(context, parameters) {
@@ -27,19 +63,33 @@ class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
         }
 
         return try {
-            val info = applicationContext.packageManager.getApplicationInfo(packageName, 0)
-            if (
-                packageName == applicationContext.packageName ||
-                    info.uid == applicationContext.applicationInfo.uid ||
-                    info.uid == Process.SYSTEM_UID
-            )
-                return failed("Package is protected from removal")
-            if (
-                applicationContext.queryInstalledClients().none {
+            val uid =
+                try {
+                    applicationContext.packageManager.getApplicationInfo(packageName, 0).uid
+                } catch (_: PackageManager.NameNotFoundException) {
+                    null
+                }
+            val isInstalledSdkTool = {
+                applicationContext.queryInstalledClients().any {
                     it.packageInfo.packageName == packageName
                 }
-            )
-                return failed("Package is no longer an installed SDK tool")
+            }
+            val check =
+                checkPurgeUninstall(
+                    packageName,
+                    hostPackageName = applicationContext.packageName,
+                    hostUid = applicationContext.applicationInfo.uid,
+                    uid = uid,
+                    isInstalledSdkTool = isInstalledSdkTool,
+                )
+            when (check) {
+                // an earlier attempt already removed it, e.g. a purge queued again before Android
+                // finished uninstalling
+                PurgeUninstallCheck.AlreadyRemoved -> return Result.success()
+                PurgeUninstallCheck.Protected -> return failed("Package is protected from removal")
+                PurgeUninstallCheck.NotAnSdkTool -> return failed("Package is no longer an installed SDK tool")
+                PurgeUninstallCheck.Removable -> Unit
+            }
             // a queued purge always goes through: purges are permanent, and switching to All Tools
             // or a developer signer afterwards doesn't cancel it
             val callback =
