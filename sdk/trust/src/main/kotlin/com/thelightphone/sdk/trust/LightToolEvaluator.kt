@@ -127,7 +127,8 @@ object LightToolEvaluator {
      * Null [state] means unavailable trust, not an available state with no bundle yet.
      *
      * @param lightSigner the APK is signed with Light's own key: admitted at every level without a
-     *   stamp, unless a purge matches.
+     *   stamp. A matching purge is overridden; purges only target community tools, which are never
+     *   Light-signed.
      */
     fun evaluate(
         artifact: ToolArtifact,
@@ -172,12 +173,12 @@ object LightToolEvaluator {
                     state?.bundle,
                 ) == LightInstallDecision.Allow
 
-        // All Tools and the developer key can override a purge; the Light and emulator keys can't
+        // All Tools, the developer key and the Light key can override a purge; the emulator key can't
         val exception =
             when {
                 allowAll -> AdmissionException.AllowAll
                 developerSignerBypass -> AdmissionException.DeveloperHash
-                lightSigner && purge == null -> AdmissionException.LightSigned
+                lightSigner -> AdmissionException.LightSigned
                 level == ToolFilterLevel.AllowLightSignedApks &&
                     emulatorDevelopmentSigner &&
                     state != null &&

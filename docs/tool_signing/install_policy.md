@@ -73,8 +73,10 @@ If multiple entries name the same package, the lexicographically smallest reason
 
 Policy checks the manifest package before considering the stamp result. Changing or removing a
 trust statement, using a different signing key, or changing the version cannot lift a purge.
-`AllowAllApks` and the developer-signer exception may override purge. The emulator development key
-may not. An override still denies approval-protected APIs, such as rideshare.
+`AllowAllApks`, the developer-signer exception and the Light-signer exception may override purge.
+Purges only target community tools, which are never signed with Light's key. The emulator
+development key may not override purge. An override still denies approval-protected APIs, such as
+rideshare, unless the host grants them separately (LightOS does for Light-signed tools).
 
 ## Installed tools, updates, and protected access
 
