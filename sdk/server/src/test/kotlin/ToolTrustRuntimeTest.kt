@@ -131,6 +131,50 @@ class ToolTrustRuntimeTest {
         }
     }
 
+    @Test
+    fun `Light signer admits an unstamped tool without recording admission`() {
+        val directory = Files.createTempDirectory("runtime-light-signed-")
+        val apk = directory.resolve("base.apk").toFile()
+        try {
+            ZipOutputStream(apk.outputStream()).use {
+                it.putNextEntry(ZipEntry("classes.dex"))
+                it.closeEntry()
+            }
+            val backend = Memory()
+            val meta =
+                LightSdkServer.ApkMetadata(
+                    "example.tool",
+                    "1",
+                    7,
+                    listOf(signer),
+                    listOf(apk.path),
+                    20,
+                    firstInstallTime = 10,
+                )
+            fun runtime(light: Boolean) =
+                ToolTrustRuntime(
+                    StampVerifier { StampResult.NotPresent },
+                    { TrustState(null, setOf(stamp)) },
+                    AdmissionStore(backend),
+                    lightSigner = { light && it == signer },
+                )
+            for (level in ClientFilterLevel.entries - ClientFilterLevel.AllowAllApks) {
+                assertEquals(
+                    ToolEvaluationOutcome.ExceptionGranted(AdmissionException.LightSigned),
+                    runtime(light = true).evaluate(meta, level).outcome,
+                )
+                assertNotEquals(
+                    LightInstallDecision.Allow,
+                    runtime(light = false).evaluate(meta, level).decision,
+                )
+            }
+            assertTrue(backend.values.isEmpty())
+        } finally {
+            apk.delete()
+            Files.deleteIfExists(directory)
+        }
+    }
+
     private val signer = "a".repeat(64)
     private val stamp = "b".repeat(64)
     private val json =

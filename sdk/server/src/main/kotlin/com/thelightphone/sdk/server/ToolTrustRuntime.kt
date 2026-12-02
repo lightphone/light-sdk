@@ -54,6 +54,7 @@ class InMemoryStampCache : StampCache {
  *   install, e.g. a developer's own signing key.
  * @param emulatorDevelopmentSigner returns true for a signer cert recognized as an
  *   emulator/dev-build signer.
+ * @param lightSigner returns true for Light's own signer cert, whose tools need no stamp.
  */
 class ToolTrustRuntime(
     private val verifier: StampVerifier,
@@ -62,6 +63,7 @@ class ToolTrustRuntime(
     val cache: StampCache = InMemoryStampCache(),
     private val developerSignerBypass: (String, String) -> Boolean = { _, _ -> false },
     private val emulatorDevelopmentSigner: (String) -> Boolean = { false },
+    private val lightSigner: (String) -> Boolean = { false },
 ) : ToolTrustEvaluation {
     override fun invalidatePackage(packageName: String) = cache.invalidate(packageName)
 
@@ -88,6 +90,7 @@ class ToolTrustRuntime(
         try {
             val developerBypass = developerSignerBypass(meta.packageName, signer)
             val emulatorSigner = emulatorDevelopmentSigner(signer)
+            val lightSigned = lightSigner(signer)
 
             val artifact =
                 try {
@@ -112,6 +115,7 @@ class ToolTrustRuntime(
                     admission = admission,
                     developerSignerBypass = developerBypass,
                     emulatorDevelopmentSigner = emulatorSigner,
+                    lightSigner = lightSigned,
                 )
 
             // an install or update candidate can't borrow the installed APK's admission

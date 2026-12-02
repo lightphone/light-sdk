@@ -21,6 +21,7 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
                             AdmissionException.AllowAll -> "Allowed by your All Tools setting."
                             AdmissionException.DeveloperHash -> "Allowed by your developer signing key."
                             AdmissionException.EmulatorDevelopmentKey -> "Allowed for emulator development."
+                            AdmissionException.LightSigned -> "Signed by Light."
                         }
                 }
             is LightInstallDecision.Purge ->

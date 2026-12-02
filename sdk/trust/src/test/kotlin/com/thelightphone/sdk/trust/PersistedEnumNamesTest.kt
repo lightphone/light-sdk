@@ -46,7 +46,7 @@ class PersistedEnumNamesTest {
     @Test
     fun `AdmissionException constant names are unchanged`() {
         assertEquals(
-            setOf("AllowAll", "DeveloperHash", "EmulatorDevelopmentKey"),
+            setOf("AllowAll", "DeveloperHash", "EmulatorDevelopmentKey", "LightSigned"),
             AdmissionException.entries.map { it.name }.toSet(),
         )
     }

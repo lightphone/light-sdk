@@ -62,7 +62,8 @@ class LightToolEvaluatorTest {
         admission: AdmissionRecord? = null,
         developer: Boolean = false,
         emulator: Boolean = false,
-    ) = LightToolEvaluator.evaluate(artifact, state, level, admission, developer, emulator)
+        light: Boolean = false,
+    ) = LightToolEvaluator.evaluate(artifact, state, level, admission, developer, emulator, light)
 
     @Test
     fun `each filter enforces its intended boundary`() {
@@ -359,6 +360,46 @@ class LightToolEvaluatorTest {
                     state = purged,
                 )
                 .decision
+        )
+    }
+
+    @Test
+    fun `Light-signed tools need no stamp at any level`() {
+        val unstamped =
+            artifact.copy(stamp = StampResult.NotPresent, statement = StatementReadResult.Absent)
+        for (level in ToolFilterLevel.entries) {
+            val result = evaluate(artifact = unstamped, light = true, level = level)
+            assertEquals(LightInstallDecision.Allow, result.decision, "$level")
+            assertFalse(result.approvedByBundle)
+        }
+        assertEquals(
+            ToolEvaluationOutcome.ExceptionGranted(AdmissionException.LightSigned),
+            evaluate(artifact = unstamped, light = true, level = ToolFilterLevel.ExcludeAllApks).outcome,
+        )
+        assertEquals(
+            LightInstallDecision.Allow,
+            evaluate(artifact = unstamped, light = true, state = null).decision,
+        )
+        assertNotEquals(LightInstallDecision.Allow, evaluate(artifact = unstamped).decision)
+    }
+
+    @Test
+    fun `Light-signed tools cannot override a purge`() {
+        val unstamped =
+            artifact.copy(stamp = StampResult.NotPresent, statement = StatementReadResult.Absent)
+        val purged =
+            state.copy(bundle = bundle.copy(purge = listOf(TrustPurge(artifact.packageName, "recalled"))))
+        for (level in ToolFilterLevel.entries - ToolFilterLevel.AllowAllApks) {
+            assertIs<LightInstallDecision.Purge>(
+                evaluate(artifact = unstamped, light = true, level = level, state = purged).decision,
+                "$level",
+            )
+        }
+        assertEquals(
+            AdmissionException.AllowAll,
+            (evaluate(artifact = unstamped, light = true, level = ToolFilterLevel.AllowAllApks, state = purged)
+                    .outcome as ToolEvaluationOutcome.PurgeOverridden)
+                .exception,
         )
     }
 
