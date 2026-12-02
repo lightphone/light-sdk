@@ -50,17 +50,12 @@ class ToolEnforcementStatusTest {
     }
 
     @Test
-    fun `same-bundle late failure cannot overwrite a newer attempt and skip has its own status`() {
+    fun `same-bundle late failure cannot overwrite a newer attempt`() {
         val status = ToolEnforcementStatus()
         val pending = result(ToolContainment.PurgeRequested).copy(purgeAttemptId = "new")
         status.complete(status.request(), listOf(pending))
         status.purgeFinished("tool", "old", ToolPurgeOutcome.Failed("Late callback"))
         assertEquals(pending, status.snapshot.value.results.single())
-
-        status.purgeFinished("tool", "new", ToolPurgeOutcome.Skipped)
-        val skipped = status.snapshot.value.results.single()
-        assertEquals(ToolContainment.PurgeSkipped, skipped.containment)
-        assertEquals("Removal skipped", skipped.describeStatus().state)
     }
 
     @Test

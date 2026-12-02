@@ -12,8 +12,6 @@ data class ToolEnforcementSnapshot(
 
 sealed interface ToolPurgeOutcome {
     data class Failed(val reason: String) : ToolPurgeOutcome
-
-    data object Skipped : ToolPurgeOutcome
 }
 
 internal class ToolEnforcementStatus {
@@ -69,7 +67,6 @@ internal class ToolEnforcementStatus {
                     containment = ToolContainment.Failed,
                     failures = result.failures + outcome.reason,
                 )
-            ToolPurgeOutcome.Skipped -> result.copy(containment = ToolContainment.PurgeSkipped)
         }
     }
 }
