@@ -7,6 +7,7 @@ enum class AdmissionException {
     AllowAll,
     DeveloperHash,
     EmulatorDevelopmentKey,
+    LightSigned,
 }
 
 /** Supplementary continuity evidence, not a unique platform installation ID. */
