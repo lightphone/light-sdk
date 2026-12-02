@@ -69,6 +69,7 @@ class LightAudioPlayerTest {
                 "isPlaying" -> false
                 "getPlayWhenReady" -> true
                 "getPlaybackState" -> Player.STATE_BUFFERING
+                "getRepeatMode" -> Player.REPEAT_MODE_ALL
                 "getVolume" -> 0.5f
                 else -> null
             }
@@ -83,6 +84,7 @@ class LightAudioPlayerTest {
                 isPlaying = false,
                 playWhenReady = true,
                 playbackState = LightPlaybackState.Buffering,
+                repeatMode = LightRepeatMode.All,
                 volume = 0.5f,
             ),
             livePlayer.snapshotState(),
@@ -103,6 +105,7 @@ class LightAudioPlayerTest {
                 "isPlaying" -> false
                 "getPlayWhenReady" -> false
                 "getPlaybackState" -> Player.STATE_IDLE
+                "getRepeatMode" -> Player.REPEAT_MODE_OFF
                 "getVolume" -> 1f
                 else -> null
             }

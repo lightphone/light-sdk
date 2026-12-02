@@ -61,6 +61,28 @@ internal fun playbackStateFor(state: Int): LightPlaybackState = when (state) {
     else -> LightPlaybackState.Idle
 }
 
+/** What a player repeats. */
+enum class LightRepeatMode {
+    /** Stop after the last item. */
+    Off,
+    /** Repeat the current item. */
+    One,
+    /** Start the queue again after the last item. */
+    All,
+}
+
+internal fun LightRepeatMode.toMedia3RepeatMode(): Int = when (this) {
+    LightRepeatMode.Off -> Player.REPEAT_MODE_OFF
+    LightRepeatMode.One -> Player.REPEAT_MODE_ONE
+    LightRepeatMode.All -> Player.REPEAT_MODE_ALL
+}
+
+internal fun repeatModeFor(mode: Int): LightRepeatMode = when (mode) {
+    Player.REPEAT_MODE_ONE -> LightRepeatMode.One
+    Player.REPEAT_MODE_ALL -> LightRepeatMode.All
+    else -> LightRepeatMode.Off
+}
+
 /** What went wrong during playback, at the granularity a tool can act on. */
 enum class LightAudioErrorKind {
     /** Network or file I/O failure. */

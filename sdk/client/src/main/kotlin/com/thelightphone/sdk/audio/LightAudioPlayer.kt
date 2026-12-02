@@ -63,6 +63,7 @@ class LightAudioPlayer internal constructor(
     private val _currentMediaItemIndex = MutableStateFlow(NO_MEDIA_ITEM)
     private val _queue = MutableStateFlow<List<LightQueueItem>>(emptyList())
     private val _error = MutableStateFlow<LightAudioError?>(null)
+    private var currentRepeatMode = LightRepeatMode.Off
     private var currentVolume = 1f
     private val commands = PendingPlayerCommands()
     private var positionJob: Job? = null
@@ -145,6 +146,10 @@ class LightAudioPlayer internal constructor(
                 }
             }
 
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                currentRepeatMode = repeatModeFor(repeatMode)
+            }
+
             override fun onVolumeChanged(volume: Float) {
                 currentVolume = volume
             }
@@ -161,6 +166,7 @@ class LightAudioPlayer internal constructor(
         _isPlaying.value = state.isPlaying
         _playWhenReady.value = state.playWhenReady
         _playbackState.value = state.playbackState
+        currentRepeatMode = state.repeatMode
         currentVolume = state.volume
         _error.value = connectedPlayer.playerError?.toLightAudioError(connectedPlayer)
         if (state.isPlaying) {
@@ -200,6 +206,14 @@ class LightAudioPlayer internal constructor(
             val speed = value.coerceAtLeast(MIN_SPEED)
             commands.dispatch { it.playbackParameters = PlaybackParameters(speed) }
             field = speed
+        }
+
+    /** What to repeat. Applies in a detached session after this handle is released too. */
+    var repeatMode: LightRepeatMode
+        get() = currentRepeatMode
+        set(value) {
+            commands.dispatch { it.repeatMode = value.toMedia3RepeatMode() }
+            currentRepeatMode = value
         }
 
     /** This player's volume, clamped to `0..1`. Does not change the phone's volume. */
@@ -551,6 +565,7 @@ internal data class ConnectedPlayerState(
     val isPlaying: Boolean,
     val playWhenReady: Boolean,
     val playbackState: LightPlaybackState,
+    val repeatMode: LightRepeatMode,
     val volume: Float,
 )
 
@@ -562,6 +577,7 @@ internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState
     isPlaying = isPlaying,
     playWhenReady = playWhenReady,
     playbackState = playbackStateFor(playbackState),
+    repeatMode = repeatModeFor(repeatMode),
     volume = volume,
 )
 

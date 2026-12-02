@@ -136,4 +136,16 @@ class AudioTypesTest {
         assertEquals(LightPlaybackState.Ready, playbackStateFor(Player.STATE_READY))
         assertEquals(LightPlaybackState.Ended, playbackStateFor(Player.STATE_ENDED))
     }
+
+    @Test
+    fun repeatModesSurviveTheRoundTripToThePlayer() {
+        assertEquals(
+            listOf(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_ALL),
+            listOf(LightRepeatMode.Off, LightRepeatMode.One, LightRepeatMode.All)
+                .map { it.toMedia3RepeatMode() },
+        )
+        LightRepeatMode.entries.forEach {
+            assertEquals(it, repeatModeFor(it.toMedia3RepeatMode()))
+        }
+    }
 }
