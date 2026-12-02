@@ -66,7 +66,11 @@ class LightAudioPlayerTest {
                 "getCurrentMediaItemIndex" -> 1
                 "getCurrentPosition" -> 12_345L
                 "getDuration" -> 60_000L
-                "isPlaying" -> true
+                "isPlaying" -> false
+                "getPlayWhenReady" -> true
+                "getPlaybackState" -> Player.STATE_BUFFERING
+                "getRepeatMode" -> Player.REPEAT_MODE_ALL
+                "getVolume" -> 0.5f
                 else -> null
             }
         } as Player
@@ -77,7 +81,11 @@ class LightAudioPlayerTest {
                 queue = (0 until 3).map { LightQueueItem("track-$it", LightMediaMetadata("Track")) },
                 positionMs = 12_345L,
                 durationMs = 60_000L,
-                isPlaying = true,
+                isPlaying = false,
+                playWhenReady = true,
+                playbackState = LightPlaybackState.Buffering,
+                repeatMode = LightRepeatMode.All,
+                volume = 0.5f,
             ),
             livePlayer.snapshotState(),
         )
@@ -95,6 +103,10 @@ class LightAudioPlayerTest {
                 "getCurrentPosition" -> 0L
                 "getDuration" -> C.TIME_UNSET
                 "isPlaying" -> false
+                "getPlayWhenReady" -> false
+                "getPlaybackState" -> Player.STATE_IDLE
+                "getRepeatMode" -> Player.REPEAT_MODE_OFF
+                "getVolume" -> 1f
                 else -> null
             }
         } as Player
@@ -103,6 +115,48 @@ class LightAudioPlayerTest {
         assertEquals(NO_MEDIA_ITEM, state.currentMediaItemIndex)
         assertEquals(emptyList(), state.queue)
         assertEquals(0L, state.durationMs)
+        assertEquals(LightPlaybackState.Idle, state.playbackState)
+    }
+
+    @Test
+    fun aZeroStartPositionKeepsTheItemsDefault() {
+        assertEquals(C.TIME_UNSET, startPositionFor(0L))
+        assertEquals(61_000L, startPositionFor(61_000L))
+    }
+
+    @Test
+    fun multiItemEditsClampToTheQueue() {
+        val calls = mutableListOf<String>()
+        val threeItems = Proxy.newProxyInstance(
+            Player::class.java.classLoader,
+            arrayOf(Player::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getMediaItemCount" -> 3
+                "addMediaItems", "replaceMediaItems" -> {
+                    calls += "${method.name}(${args!!.dropLast(1).joinToString()})"
+                    null
+                }
+                else -> null
+            }
+        } as Player
+        val items = listOf(MediaItem.Builder().setMediaId("a").build())
+
+        addMediaItemsClamped(threeItems, 1, items)
+        addMediaItemsClamped(threeItems, 9, items)
+        replaceMediaItemsClamped(threeItems, 1, 9, items)
+        replaceMediaItemsClamped(threeItems, 3, 3, items)
+        replaceMediaItemsClamped(threeItems, 4, 5, items)
+
+        assertEquals(
+            listOf(
+                "addMediaItems(1)",
+                "addMediaItems(3)",
+                "replaceMediaItems(1, 3)",
+                "replaceMediaItems(3, 3)",
+            ),
+            calls,
+        )
     }
 
     @Test
