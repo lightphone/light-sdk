@@ -113,7 +113,7 @@ class PlayerScreen(private val sealedActivity: SealedLightActivity) : LightScree
 
 #### Player
 
-`LightAudioPlayer` plays files, bundled assets, and local or remote URLs. A player owns one queue and exposes its state through `StateFlow` objects: `positionMs`, `durationMs`, `isPlaying`, `currentMediaItemIndex`, `queue`, `error`, and `availability`.
+`LightAudioPlayer` plays files, bundled assets, and local or remote URLs. A player owns one queue and exposes its state through `StateFlow` objects: `positionMs`, `durationMs`, `isPlaying`, `playWhenReady`, `playbackState`, `currentMediaItemIndex`, `queue`, `error`, and `availability`.
 `currentMediaItemIndex` is `NO_MEDIA_ITEM` while the queue is empty.
 
 ```kotlin
@@ -129,17 +129,23 @@ player.play()
 ```
 
 - Use `pause` and `stop` for transport; `seekTo` jumps within an item, `seekToDefaultPosition(index)` selects a queue item, and `skipToPrevious()` or `skipToNext()` selects an adjacent item.
-- Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
+- Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. For large edits, such as a shuffle, use `addMediaItems` and `replaceMediaItems`: each makes one queue update, however many items change. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
+- Pass `startPositionMs` to `setMediaQueue` to resume partway through an item. Calling `seekTo` straight afterwards goes to `0`, because the duration isn't known yet.
 - Set `speed` to change playback rate; values at or below zero clamp to the minimum supported rate.
+- Set `repeatMode` to repeat the current item or the whole queue.
+- Set `volume`, from `0` to `1`, to turn this player down without changing the phone's volume.
+- Observe `deviceVolume` and call `setDeviceVolume` to show and change the phone's media volume, also from `0` to `1`.
 - Use `setSource(File)` as a convenience for a one-item local-file queue.
 - Playback requests audio focus automatically.
 - If focus is unavailable, `play()` does nothing.
-- Observe `isPlaying` for the actual state.
+- Observe `isPlaying` for the actual state. While a stream buffers it is `false`, but `playWhenReady` stays `true`, so a tool can tell waiting from paused.
+- `playbackState` becomes `Ended` when the queue finishes.
 - Transient focus loss pauses and later resumes playback, while duckable loss lowers the volume.
+- `Music` and `Speech` pause when headphones or a Bluetooth device disconnect.
 
 ##### Editing the queue
 
-A negative index is a mistake and throws. An index past the end is not: a queue can change underneath a tool, so `addMediaItem` appends, `moveMediaItem` clamps its destination to the end, and everything else does nothing.
+A negative index is a mistake and throws. An index past the end is not: a queue can change underneath a tool, so `addMediaItem` and `addMediaItems` append, `moveMediaItem` and `replaceMediaItems` clamp their `toIndex` to the end, and everything else does nothing.
 
 `replaceMediaItem` replaces an item's source, which is how to hand the player a re-resolved URL. Replacing the current item can restart it from the beginning; save its position and seek afterward if you need to resume there. Give both items the same `LightAudioItem.id` so they name the same audio:
 
@@ -238,7 +244,7 @@ The player `availability` field exposes the connection lifecycle:
 
 `awaitReady()` suspends through initialization and returns `true` only when the player reaches `Ready`. It returns `false` if the connection is refused or the player is released first.
 
-A non-empty queue belongs to the surviving service. Reuse it instead of setting the queue again, which would replace live playback. Position, duration, playing state, queue, queue index, and playback error are populated when the controller connects.
+A non-empty queue belongs to the surviving service. Reuse it instead of setting the queue again, which would replace live playback. Position, duration, playing state, `playWhenReady`, `playbackState`, `repeatMode`, `volume`, queue, queue index, and playback error are populated when the controller connects.
 Once the service stops, the next player is fresh and restoring its queue and position is the tool's responsibility.
 
 `release()` disconnects a detached handle but does not stop its playback.

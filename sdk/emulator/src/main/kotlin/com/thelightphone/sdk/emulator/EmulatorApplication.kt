@@ -53,6 +53,7 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +85,11 @@ class EmulatorApplication : Application(), Configuration.Provider {
 
     val lightAudioManager by lazy { LightAudioManager(this) }
     val deviceKeyHandler by lazy { EmulatorDeviceKeyHandler(lightAudioManager) }
+    val homeScreenSettings by lazy {
+        HomeScreenSettings(getSharedPreferences("emulator-home-screen", MODE_PRIVATE))
+    }
+    lateinit var platformMediaSessions: PlatformMediaSessionObserver
+        private set
 
     val backupSharedPrefs: SharedPreferences by lazy {
         getSharedPreferences("emulator-backup", MODE_PRIVATE)
@@ -258,6 +264,7 @@ class EmulatorApplication : Application(), Configuration.Provider {
                 onTrustChanged = LightSdkServer::notifyToolTrustChanged,
             )
             .start()
+        platformMediaSessions = PlatformMediaSessionObserver(this, MainScope())
 
         val backupScheduleSyncer = BackupScheduleSyncer(this, backupObservablePreferences)
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { backupScheduleSyncer.run() }
