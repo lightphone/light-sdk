@@ -51,7 +51,6 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
                 ToolContainment.Allowed -> "Allowed"
                 ToolContainment.AccessDenied -> "SDK access denied"
                 ToolContainment.PurgeRequested -> "Removal requested"
-                ToolContainment.PurgeSkipped -> "Removal skipped"
                 ToolContainment.Failed -> "Needs attention"
             },
         reason = reason,

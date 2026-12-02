@@ -9,8 +9,6 @@ import android.os.Process
 import androidx.work.*
 import com.thelightphone.sdk.server.LightSdkServer
 import com.thelightphone.sdk.server.LightSdkServer.queryInstalledClients
-import com.thelightphone.sdk.server.ToolPurgeOutcome
-import com.thelightphone.sdk.trust.LightInstallDecision
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -20,10 +18,10 @@ class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
         val packageName = inputData.getString(PACKAGE) ?: return Result.failure()
         val attemptId = id.toString()
         fun failed(reason: String): Result {
-            LightSdkServer.toolEnforcement.onPurgeOutcome(
+            LightSdkServer.toolEnforcement.onPurgeFailed(
                 packageName,
                 attemptId,
-                ToolPurgeOutcome.Failed(reason),
+                reason,
             )
             return Result.failure()
         }
@@ -42,21 +40,8 @@ class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
                 }
             )
                 return failed("Package is no longer an installed SDK tool")
-            val evaluation =
-                LightSdkServer.evaluateTool(
-                    LightSdkServer.provideSdkSettings(applicationContext).clientFilterLevel,
-                    applicationContext,
-                    packageName,
-                )
-            // use the current verdict, not the one that queued the worker
-            if (evaluation.decision !is LightInstallDecision.Purge) {
-                LightSdkServer.toolEnforcement.onPurgeOutcome(
-                    packageName,
-                    attemptId,
-                    ToolPurgeOutcome.Skipped,
-                )
-                return Result.success()
-            }
+            // a queued purge always goes through: purges are permanent, and switching to All Tools
+            // or a developer signer afterwards doesn't cancel it
             val callback =
                 Intent(applicationContext, LightToolPurgeResultReceiver::class.java)
                     .setData(android.net.Uri.parse("light-tool-purge:$packageName/$attemptId"))
@@ -119,10 +104,10 @@ class LightToolPurgeResultReceiver : BroadcastReceiver() {
             LightSdkServer.onApkUninstalled(packageName)
         } else {
             intent.getStringExtra(LightToolPurgeWorker.ATTEMPT)?.let { attemptId ->
-                LightSdkServer.toolEnforcement.onPurgeOutcome(
+                LightSdkServer.toolEnforcement.onPurgeFailed(
                     packageName,
                     attemptId,
-                    ToolPurgeOutcome.Failed("Uninstall failed: status=$status"),
+                    "Uninstall failed: status=$status",
                 )
             }
             LightSdkServer.reportError(

@@ -183,8 +183,8 @@ class ToolEnforcementController private constructor(
         requestReconciliation()
     }
 
-    override fun onPurgeOutcome(packageName: String, attemptId: String, outcome: ToolPurgeOutcome) {
-        executor.execute { status.purgeFinished(packageName, attemptId, outcome) }
+    override fun onPurgeFailed(packageName: String, attemptId: String, reason: String) {
+        executor.execute { status.purgeFailed(packageName, attemptId, reason) }
     }
 
     companion object {

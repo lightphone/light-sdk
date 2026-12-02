@@ -95,7 +95,8 @@ lose SDK access, but a denial does not disable the Android package or uninstall 
 
 Retention does not override a purge or an invalid artifact. For a purge, the SDK closes access
 and attempts resource cleanup before requesting uninstall. It does not change Android's enabled
-setting or force-stop the package. The uninstall worker still checks current policy before removal.
+setting or force-stop the package. Once queued, the uninstall goes through: switching to All Tools or
+installing a developer-signed build afterwards doesn't cancel it.
 
 `ToolEvaluation.trustContext` reports whether trust was unavailable, the store was available
 without a bundle, or an accepted bundle was available. Only `FromBundle(version)` has a version.

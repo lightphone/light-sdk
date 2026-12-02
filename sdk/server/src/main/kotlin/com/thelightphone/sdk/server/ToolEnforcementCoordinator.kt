@@ -18,7 +18,6 @@ enum class ToolContainment {
     Allowed,
     AccessDenied,
     PurgeRequested,
-    PurgeSkipped,
     Failed,
 }
 

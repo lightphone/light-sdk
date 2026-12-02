@@ -12,7 +12,7 @@ interface ToolEnforcement {
 
     fun onPackageRemoved(packageName: String, replacing: Boolean) {}
 
-    fun onPurgeOutcome(packageName: String, attemptId: String, outcome: ToolPurgeOutcome) {}
+    fun onPurgeFailed(packageName: String, attemptId: String, reason: String) {}
 }
 
 internal object NoToolEnforcement : ToolEnforcement {

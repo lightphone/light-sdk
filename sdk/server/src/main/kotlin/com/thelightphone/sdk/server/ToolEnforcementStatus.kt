@@ -10,14 +10,8 @@ data class ToolEnforcementSnapshot(
     val failed: Boolean = false,
 )
 
-sealed interface ToolPurgeOutcome {
-    data class Failed(val reason: String) : ToolPurgeOutcome
-
-    data object Skipped : ToolPurgeOutcome
-}
-
 internal class ToolEnforcementStatus {
-    private val finishedPurges = mutableMapOf<Pair<String, String>, ToolPurgeOutcome>()
+    private val failedPurges = mutableMapOf<Pair<String, String>, String>()
     private val current = MutableStateFlow(ToolEnforcementSnapshot())
     val snapshot = current.asStateFlow()
 
@@ -32,7 +26,7 @@ internal class ToolEnforcementStatus {
     fun complete(revision: Long, results: List<ToolEnforcementResult>) {
         if (revision != current.value.revision) return
         val currentAttempts = results.associate { it.packageName to it.purgeAttemptId }
-        finishedPurges.keys.removeAll { (packageName, attemptId) ->
+        failedPurges.keys.removeAll { (packageName, attemptId) ->
             currentAttempts[packageName] != attemptId
         }
         current.value =
@@ -50,11 +44,11 @@ internal class ToolEnforcementStatus {
     }
 
     @Synchronized
-    fun purgeFinished(packageName: String, attemptId: String, outcome: ToolPurgeOutcome) {
+    fun purgeFailed(packageName: String, attemptId: String, reason: String) {
         val before = current.value
         val result = before.results.firstOrNull { it.packageName == packageName }
         if (result?.purgeAttemptId == attemptId || before.checking) {
-            finishedPurges[packageName to attemptId] = outcome
+            failedPurges[packageName to attemptId] = reason
             current.value = before.copy(results = before.results.map(::withPurgeOutcome))
         }
     }
@@ -62,14 +56,7 @@ internal class ToolEnforcementStatus {
     private fun withPurgeOutcome(result: ToolEnforcementResult): ToolEnforcementResult {
         val attemptId = result.purgeAttemptId ?: return result
         if (result.containment != ToolContainment.PurgeRequested) return result
-        return when (val outcome = finishedPurges[result.packageName to attemptId]) {
-            null -> result
-            is ToolPurgeOutcome.Failed ->
-                result.copy(
-                    containment = ToolContainment.Failed,
-                    failures = result.failures + outcome.reason,
-                )
-            ToolPurgeOutcome.Skipped -> result.copy(containment = ToolContainment.PurgeSkipped)
-        }
+        val reason = failedPurges[result.packageName to attemptId] ?: return result
+        return result.copy(containment = ToolContainment.Failed, failures = result.failures + reason)
     }
 }
