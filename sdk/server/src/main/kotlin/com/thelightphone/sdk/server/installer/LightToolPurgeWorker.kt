@@ -9,7 +9,6 @@ import android.os.Process
 import androidx.work.*
 import com.thelightphone.sdk.server.LightSdkServer
 import com.thelightphone.sdk.server.LightSdkServer.queryInstalledClients
-import com.thelightphone.sdk.server.ToolPurgeOutcome
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -19,10 +18,10 @@ class LightToolPurgeWorker(context: Context, parameters: WorkerParameters) :
         val packageName = inputData.getString(PACKAGE) ?: return Result.failure()
         val attemptId = id.toString()
         fun failed(reason: String): Result {
-            LightSdkServer.toolEnforcement.onPurgeOutcome(
+            LightSdkServer.toolEnforcement.onPurgeFailed(
                 packageName,
                 attemptId,
-                ToolPurgeOutcome.Failed(reason),
+                reason,
             )
             return Result.failure()
         }
@@ -105,10 +104,10 @@ class LightToolPurgeResultReceiver : BroadcastReceiver() {
             LightSdkServer.onApkUninstalled(packageName)
         } else {
             intent.getStringExtra(LightToolPurgeWorker.ATTEMPT)?.let { attemptId ->
-                LightSdkServer.toolEnforcement.onPurgeOutcome(
+                LightSdkServer.toolEnforcement.onPurgeFailed(
                     packageName,
                     attemptId,
-                    ToolPurgeOutcome.Failed("Uninstall failed: status=$status"),
+                    "Uninstall failed: status=$status",
                 )
             }
             LightSdkServer.reportError(

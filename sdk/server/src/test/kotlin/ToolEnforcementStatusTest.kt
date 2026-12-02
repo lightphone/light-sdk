@@ -38,8 +38,8 @@ class ToolEnforcementStatusTest {
     fun `pre-callback purge failure survives checking and is attached to its attempt`() {
         val status = ToolEnforcementStatus()
         val revision = status.request()
-        status.purgeFinished("tool", "attempt", ToolPurgeOutcome.Failed("Uninstall request failed"))
-        status.purgeFinished("tool", "older", ToolPurgeOutcome.Failed("Late callback"))
+        status.purgeFailed("tool", "attempt", "Uninstall request failed")
+        status.purgeFailed("tool", "older", "Late callback")
         status.complete(
             revision,
             listOf(result(ToolContainment.PurgeRequested).copy(purgeAttemptId = "attempt")),
@@ -54,7 +54,7 @@ class ToolEnforcementStatusTest {
         val status = ToolEnforcementStatus()
         val pending = result(ToolContainment.PurgeRequested).copy(purgeAttemptId = "new")
         status.complete(status.request(), listOf(pending))
-        status.purgeFinished("tool", "old", ToolPurgeOutcome.Failed("Late callback"))
+        status.purgeFailed("tool", "old", "Late callback")
         assertEquals(pending, status.snapshot.value.results.single())
     }
 
