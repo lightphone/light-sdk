@@ -355,10 +355,24 @@ class ToolTrustRuntimeTest {
             assertEquals(admission, backend.values.single(), "archive checks must not write admission")
 
             state = null
+            val offline = runtime.evaluate(installed, approvedLevel)
+            assertEquals(ToolEvaluationOutcome.PreviouslyAdmitted, offline.outcome)
+            assertEquals(LightInstallDecision.Allow, offline.decision)
+            assertEquals(ToolTrustContext.TrustUnavailable, offline.trustContext)
+            assertFalse(offline.mayUseApprovalProtectedApi)
             assertEquals(
                 LightInstallDecision.Deny(DenyReason.TrustUnavailable),
-                runtime.evaluate(installed, approvedLevel).decision,
+                runtime.evaluate(update, approvedLevel).decision,
             )
+            assertEquals(
+                LightInstallDecision.Deny(DenyReason.TrustUnavailable),
+                runtime.evaluate(installed.copy(isInstalled = false), approvedLevel).decision,
+            )
+            assertEquals(
+                LightInstallDecision.Deny(DenyReason.TrustUnavailable),
+                runtime.evaluate(update.copy(isInstalled = true), approvedLevel).decision,
+            )
+            assertEquals(admission, backend.values.single(), "offline checks must not write admission")
             state = TrustState(
                 withdrawn.copy(version = 4, purge = listOf(TrustPurge(packageName, "recalled"))),
                 setOf(stamp),

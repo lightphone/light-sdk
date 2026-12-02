@@ -3,7 +3,7 @@ import com.thelightphone.sdk.trust.*
 import kotlin.test.*
 
 class ToolEnforcementStatusTest {
-    private fun result(containment: ToolContainment = ToolContainment.Disabled) =
+    private fun result(containment: ToolContainment = ToolContainment.AccessDenied) =
         ToolEnforcementResult(
             "tool",
             ToolEvaluation(
@@ -64,7 +64,7 @@ class ToolEnforcementStatusTest {
     }
 
     @Test
-    fun `policy text remains visible but failure never claims successful disable or removal`() {
+    fun `policy text remains visible but failure never claims successful removal`() {
         val failed = result(ToolContainment.Failed)
         val result =
             failed.copy(
@@ -97,7 +97,7 @@ class ToolEnforcementStatusTest {
     }
 
     @Test
-    fun `every denial has a readable reason and ownership conflicts explain restoration refusal`() {
+    fun `every denial has a readable reason and refers to SDK access`() {
         for (reason in DenyReason.entries) {
             val description =
                 result()
@@ -113,13 +113,7 @@ class ToolEnforcementStatusTest {
                     )
                     .describeStatus()
             assertTrue(description.reason.isNotBlank())
-            assertEquals("Disabled", description.state)
+            assertEquals("SDK access denied", description.state)
         }
-        assertTrue(
-            result(ToolContainment.OwnershipConflict)
-                .describeStatus()
-                .attention!!
-                .contains("restored"),
-        )
     }
 }

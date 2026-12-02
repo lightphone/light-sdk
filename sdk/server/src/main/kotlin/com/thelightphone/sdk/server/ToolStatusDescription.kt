@@ -49,20 +49,15 @@ fun ToolEnforcementResult.describeStatus(): ToolStatusDescription {
         state =
             when (containment) {
                 ToolContainment.Allowed -> "Allowed"
-                ToolContainment.Disabled -> "Disabled"
+                ToolContainment.AccessDenied -> "SDK access denied"
                 ToolContainment.PurgeRequested -> "Removal requested"
                 ToolContainment.PurgeSkipped -> "Removal skipped"
-                ToolContainment.OwnershipConflict,
                 ToolContainment.Failed -> "Needs attention"
             },
         reason = reason,
         attention =
-            when (containment) {
-                ToolContainment.OwnershipConflict ->
-                    "Access remains restricted. The previous disabled state could not be safely restored."
-                ToolContainment.Failed ->
-                    "Access remains restricted. A required action could not be completed."
-                else -> null
-            },
+            if (containment == ToolContainment.Failed)
+                "SDK access remains restricted. A required action could not be completed."
+            else null,
     )
 }

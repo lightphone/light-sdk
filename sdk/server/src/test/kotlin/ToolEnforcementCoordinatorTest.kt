@@ -6,14 +6,10 @@ class ToolEnforcementCoordinatorTest {
     private val denied = ToolTrustRuntime.unavailable(DenyReason.TrustUnavailable)
     private val allowed = ToolTrustRuntime.exceptionWithoutArtifact(AdmissionException.AllowAll)
 
-    private class Backend : ToolRestrictionBackend {
+    private class Backend : ToolEnforcementBackend {
         val events = mutableListOf<String>()
-        var owned: OwnedToolRestriction? = null
-        var ownerChanged = false
         var failCleanup = false
-        var failDisable = false
-
-        override fun ownedRestriction(packageName: String) = owned
+        var failAllow = false
 
         override fun revokeSdkAuthorization(packageName: String) {
             events += "revoke"
@@ -24,21 +20,9 @@ class ToolEnforcementCoordinatorTest {
             if (failCleanup) error("active session cleanup failed")
         }
 
-        override fun disable(packageName: String) {
-            events += "disable"
-            if (failDisable) error("permission denied")
-            if (owned == null) {
-                owned =
-                    OwnedToolRestriction(packageName, PackageEnabledSetting.Default, "owner")
-            }
-        }
-
-        override fun restrictionStillOwned(record: OwnedToolRestriction) =
-            !ownerChanged && owned == record
-
-        override fun restore(record: OwnedToolRestriction) {
-            events += "restore"
-            owned = null
+        override fun allowSdkAuthorization(packageName: String) {
+            events += "allow"
+            if (failAllow) error("authorization failed")
         }
 
         override fun purge(packageName: String): String {
@@ -48,47 +32,46 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
-    fun `all denials revoke and clean before reversible disabling`() {
+    fun `a denial revokes SDK access and cleans resources without removing the app`() {
         val backend = Backend()
         val coordinator = ToolEnforcementCoordinator(backend)
         assertFalse(coordinator.permitsAccess("tool"))
         assertFalse(coordinator.permitsAccess("new-unevaluated-package"))
         val result = coordinator.reconcileAll(listOf("tool" to denied)).single()
-        assertEquals(listOf("revoke", "cleanup", "disable"), backend.events)
-        assertEquals(ToolContainment.Disabled, result.containment)
+        assertEquals(listOf("revoke", "cleanup"), backend.events)
+        assertEquals(ToolContainment.AccessDenied, result.containment)
         assertFalse(coordinator.permitsAccess("tool"))
         assertFalse(coordinator.permitsAccess("new-unevaluated-package"))
     }
 
     @Test
-    fun `retained admission keeps ordinary access without disabling or cleanup`() {
+    fun `retained admission keeps ordinary access even with trust unavailable`() {
         val backend = Backend()
         val coordinator = ToolEnforcementCoordinator(backend)
         val retained = ToolEvaluation(
             ToolProvenance.LightStamped,
             approvedByBundle = false,
-            trustContext = ToolTrustContext.FromBundle(7),
+            trustContext = ToolTrustContext.TrustUnavailable,
             outcome = ToolEvaluationOutcome.PreviouslyAdmitted,
         )
         val result = coordinator.reconcileAll(listOf("tool" to retained)).single()
         assertEquals(ToolContainment.Allowed, result.containment)
         assertTrue(coordinator.permitsAccess("tool"))
         assertFalse(result.evaluation.mayUseApprovalProtectedApi)
-        assertTrue(backend.events.isEmpty(), "must not disable or clean up an admitted tool")
+        assertEquals(listOf("allow"), backend.events)
     }
 
     @Test
-    fun `bypass releases only owned reversible restriction`() {
+    fun `allow after denial reopens the SDK gate only if authorization succeeds`() {
         val backend = Backend()
         val coordinator = ToolEnforcementCoordinator(backend)
         coordinator.reconcileAll(listOf("tool" to denied))
         assertEquals(ToolContainment.Allowed, coordinator.reconcile("tool", allowed).containment)
-        assertEquals("restore", backend.events.last())
+        assertEquals("allow", backend.events.last())
         assertTrue(coordinator.permitsAccess("tool"))
-        backend.ownerChanged = true
-        coordinator.reconcile("tool", denied)
+        backend.failAllow = true
         assertEquals(
-            ToolContainment.OwnershipConflict,
+            ToolContainment.Failed,
             coordinator.reconcile("tool", allowed).containment,
         )
         assertFalse(coordinator.permitsAccess("tool"))
@@ -106,7 +89,7 @@ class ToolEnforcementCoordinatorTest {
             )
         val result = coordinator.reconcileAll(listOf("tool" to evaluation)).single()
         assertEquals(ToolContainment.PurgeRequested, result.containment)
-        assertEquals(listOf("revoke", "cleanup", "disable", "purge"), backend.events)
+        assertEquals(listOf("revoke", "cleanup", "purge"), backend.events)
         assertFalse(coordinator.permitsAccess("tool"))
     }
 
@@ -122,13 +105,13 @@ class ToolEnforcementCoordinatorTest {
             )
         val result = coordinator.reconcileAll(listOf("tool" to evaluation)).single()
         assertEquals(ToolContainment.Allowed, result.containment)
-        assertTrue(backend.events.isEmpty())
+        assertEquals(listOf("allow"), backend.events)
         assertTrue(coordinator.permitsAccess("tool"))
     }
 
     @Test
-    fun `failed disable still requests purge but does not report successful containment`() {
-        val backend = Backend().apply { failDisable = true }
+    fun `failed cleanup still requests purge but reports the failure`() {
+        val backend = Backend().apply { failCleanup = true }
         val purge =
             denied.copy(
                 outcome = ToolEvaluationOutcome.PolicyDecision(
@@ -137,24 +120,22 @@ class ToolEnforcementCoordinatorTest {
                 trustContext = ToolTrustContext.FromBundle(7),
             )
         val result = ToolEnforcementCoordinator(backend).reconcile("tool", purge)
-        assertEquals(listOf("revoke", "cleanup", "disable", "purge"), backend.events)
+        assertEquals(listOf("revoke", "cleanup", "purge"), backend.events)
         assertEquals(ToolContainment.Failed, result.containment)
         assertEquals("attempt", result.purgeAttemptId)
-        assertEquals(listOf("disable pending purge: permission denied"), result.failures)
+        assertEquals(listOf("cleanup host resources: active session cleanup failed"), result.failures)
     }
 
     @Test
-    fun `cleanup failure does not skip disabling or pretend containment succeeded`() {
+    fun `cleanup failure after denial still keeps the SDK gate closed`() {
         val backend = Backend().apply { failCleanup = true }
-        val result = ToolEnforcementCoordinator(backend).reconcile("tool", denied)
-        assertEquals(listOf("revoke", "cleanup", "disable"), backend.events)
+        val coordinator = ToolEnforcementCoordinator(backend)
+        coordinator.reconcileAll(listOf("tool" to allowed))
+        assertTrue(coordinator.permitsAccess("tool"))
+        val result = coordinator.reconcile("tool", denied)
+        assertEquals(listOf("allow", "revoke", "cleanup"), backend.events)
         assertEquals(ToolContainment.Failed, result.containment)
         assertTrue(result.failures.single().contains("cleanup"))
-        backend.failCleanup = false
-        backend.failDisable = true
-        assertEquals(
-            ToolContainment.Failed,
-            ToolEnforcementCoordinator(backend).reconcile("tool", denied).containment,
-        )
+        assertFalse(coordinator.permitsAccess("tool"))
     }
 }

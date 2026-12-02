@@ -186,8 +186,9 @@ object LightToolEvaluator {
                     ToolEvaluationOutcome.PurgeOverridden(exception, purge)
                 exception != null -> ToolEvaluationOutcome.ExceptionGranted(exception)
                 previouslyAdmitted &&
+                    verifiedStatement != null &&
                     policyDecision is LightInstallDecision.Deny &&
-                    policyDecision.reason in installOnlyDenials ->
+                    policyDecision.reason in admissionRetentionDenials ->
                     ToolEvaluationOutcome.PreviouslyAdmitted
                 else -> ToolEvaluationOutcome.PolicyDecision(policyDecision)
             }
@@ -246,7 +247,12 @@ object LightToolEvaluator {
         }
     }
 
-    // a prior admission only covers denials about approval or the filter level
-    private val installOnlyDenials =
-        setOf(DenyReason.FilteredOut, DenyReason.NotApproved, DenyReason.SignerNotApprovedForTool)
+    // a matching admission covers policy changes or missing trust, not a bad APK or a purge
+    private val admissionRetentionDenials =
+        setOf(
+            DenyReason.TrustUnavailable,
+            DenyReason.FilteredOut,
+            DenyReason.NotApproved,
+            DenyReason.SignerNotApprovedForTool,
+        )
 }

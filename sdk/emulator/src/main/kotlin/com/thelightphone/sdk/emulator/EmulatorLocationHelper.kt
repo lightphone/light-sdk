@@ -32,8 +32,7 @@ object EmulatorLocationHelper {
     }
 
     /**
-     * Ends [callingUid]'s active location subscription, if any - host resource cleanup on
-     * disable/purge.
+     * Ends [callingUid]'s active location subscription, if any, when SDK access is revoked.
      */
     fun revokeUid(callingUid: Int) {
         activeUidMap.remove(callingUid)
