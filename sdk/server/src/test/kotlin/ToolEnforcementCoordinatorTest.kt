@@ -67,7 +67,7 @@ class ToolEnforcementCoordinatorTest {
         val retained = ToolEvaluation(
             ToolProvenance.LightStamped,
             approvedByBundle = false,
-            bundleVersion = 7,
+            trustContext = ToolTrustContext.FromBundle(7),
             outcome = ToolEvaluationOutcome.PreviouslyAdmitted,
         )
         val result = coordinator.reconcileAll(listOf("tool" to retained)).single()
@@ -95,25 +95,35 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
-    fun `purge requires an accepted bundle and reports request rather than completed uninstall`() {
-        val purge = LightInstallDecision.Purge("withdrawn")
-        for (version in listOf(null, 7L)) {
-            val backend = Backend()
-            val coordinator = ToolEnforcementCoordinator(backend)
-            val evaluation =
-                denied.copy(
-                    outcome = ToolEvaluationOutcome.PolicyDecision(purge),
-                    bundleVersion = version,
-                )
-            val result = coordinator.reconcile("tool", evaluation)
-            assertEquals(
-                if (version == null) ToolContainment.Failed else ToolContainment.PurgeRequested,
-                result.containment,
+    fun `effective purge reports a request rather than completed uninstall`() {
+        val backend = Backend()
+        val coordinator = ToolEnforcementCoordinator(backend)
+        val purge = LightInstallDecision.Purge("withdrawn", bundleVersion = 7)
+        val evaluation =
+            denied.copy(
+                trustContext = ToolTrustContext.FromBundle(7),
+                outcome = ToolEvaluationOutcome.PolicyDecision(purge),
             )
-            assertEquals(if (version == null) "disable" else "purge", backend.events.last())
-            assertTrue("disable" in backend.events)
-            assertFalse(coordinator.permitsAccess("tool"))
-        }
+        val result = coordinator.reconcileAll(listOf("tool" to evaluation)).single()
+        assertEquals(ToolContainment.PurgeRequested, result.containment)
+        assertEquals(listOf("revoke", "cleanup", "disable", "purge"), backend.events)
+        assertFalse(coordinator.permitsAccess("tool"))
+    }
+
+    @Test
+    fun `overridden purge does not request removal`() {
+        val backend = Backend()
+        val coordinator = ToolEnforcementCoordinator(backend)
+        val purge = LightInstallDecision.Purge("withdrawn", bundleVersion = 7)
+        val evaluation =
+            allowed.copy(
+                trustContext = ToolTrustContext.FromBundle(7),
+                outcome = ToolEvaluationOutcome.PurgeOverridden(AdmissionException.AllowAll, purge),
+            )
+        val result = coordinator.reconcileAll(listOf("tool" to evaluation)).single()
+        assertEquals(ToolContainment.Allowed, result.containment)
+        assertTrue(backend.events.isEmpty())
+        assertTrue(coordinator.permitsAccess("tool"))
     }
 
     @Test
@@ -121,8 +131,10 @@ class ToolEnforcementCoordinatorTest {
         val backend = Backend().apply { failDisable = true }
         val purge =
             denied.copy(
-                outcome = ToolEvaluationOutcome.PolicyDecision(LightInstallDecision.Purge("withdrawn")),
-                bundleVersion = 7,
+                outcome = ToolEvaluationOutcome.PolicyDecision(
+                    LightInstallDecision.Purge("withdrawn", bundleVersion = 7),
+                ),
+                trustContext = ToolTrustContext.FromBundle(7),
             )
         val result = ToolEnforcementCoordinator(backend).reconcile("tool", purge)
         assertEquals(listOf("revoke", "cleanup", "disable", "purge"), backend.events)

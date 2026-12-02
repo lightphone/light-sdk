@@ -75,15 +75,17 @@ class ToolTrustRuntime(
 
     /** Reads the APK, evaluates it, and confirms admission for installed APKs when required. */
     override fun evaluate(meta: LightSdkServer.ApkMetadata, level: ClientFilterLevel): ToolEvaluation {
+        val signer =
+            meta.signingCertSha256.singleOrNull()
+                ?: return unavailableOrAllowAll(level, DenyReason.ArtifactUnavailable)
+        val state =
+            try {
+                trustState()
+            } catch (_: Exception) {
+                null
+            }
+        val trustContext = ToolTrustContext.from(state)
         try {
-            val signer =
-                meta.signingCertSha256.singleOrNull() ?: error("Expected one current signer")
-            val state =
-                try {
-                    trustState()
-                } catch (_: Exception) {
-                    null
-                }
             val developerBypass = developerSignerBypass(meta.packageName, signer)
             val emulatorSigner = emulatorDevelopmentSigner(signer)
 
@@ -99,7 +101,7 @@ class ToolTrustRuntime(
                             developerBypass -> AdmissionException.DeveloperHash
                             else -> throw error
                         }
-                    return exceptionWithoutArtifact(exception, state?.version)
+                    return exceptionWithoutArtifact(exception, trustContext)
                 }
 
             fun evaluateWithAdmission(admission: AdmissionRecord?) =
@@ -121,7 +123,7 @@ class ToolTrustRuntime(
             return confirmAdmission(artifact, level, initial, ::evaluateWithAdmission)
         } catch (_: Exception) {
             // only All Tools can allow an APK after an unexpected evaluation failure
-            return unavailableOrAllowAll(level, DenyReason.ArtifactUnavailable)
+            return unavailableOrAllowAll(level, DenyReason.ArtifactUnavailable, trustContext)
         }
     }
 
@@ -147,7 +149,8 @@ class ToolTrustRuntime(
                             signerSha256 = artifact.signerSha256,
                             toolId = (artifact.statement as? StatementReadResult.Present)?.statement?.tool?.id,
                             versionCode = artifact.versionCode,
-                            admittedUnderBundleVersion = fresh.bundleVersion,
+                            admittedUnderBundleVersion =
+                                (fresh.trustContext as? ToolTrustContext.FromBundle)?.version,
                             admittedUnderLevel = level,
                             admittedAt = Clock.System.now(),
                             installationFingerprint = artifact.installationFingerprint,
@@ -218,21 +221,24 @@ class ToolTrustRuntime(
 
     companion object {
         fun unavailable(reason: DenyReason = DenyReason.TrustUnavailable) =
+            unavailable(reason, ToolTrustContext.TrustUnavailable)
+
+        internal fun unavailable(reason: DenyReason, trustContext: ToolTrustContext) =
             ToolEvaluation(
                 provenance = ToolProvenance.Unverified,
                 approvedByBundle = false,
-                bundleVersion = null,
+                trustContext = trustContext,
                 outcome = ToolEvaluationOutcome.PolicyDecision(LightInstallDecision.Deny(reason)),
             )
 
         internal fun exceptionWithoutArtifact(
             exception: AdmissionException,
-            bundleVersion: Long? = null,
+            trustContext: ToolTrustContext = ToolTrustContext.TrustUnavailable,
         ) =
             ToolEvaluation(
                 provenance = ToolProvenance.Unverified,
                 approvedByBundle = false,
-                bundleVersion = bundleVersion,
+                trustContext = trustContext,
                 outcome = ToolEvaluationOutcome.ExceptionGranted(exception),
             )
     }

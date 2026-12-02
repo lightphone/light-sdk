@@ -95,24 +95,39 @@ class ToolTrustRuntimeTest {
                 listOf("/does-not-exist"),
                 1,
             )
-        val runtime =
-            ToolTrustRuntime(
-                StampVerifier { error("must not verify missing artifact") },
-                { null },
-                null,
-                developerSignerBypass = { _, _ -> true },
+        val bundle = LightTrustBundle(
+            schemaVersion = 1,
+            version = 42,
+            issuedAt = "2026-11-17T00:00:00Z",
+            allow = emptyList(),
+            purge = emptyList(),
+            trustedStampCerts = emptySet(),
+            revokedStampCerts = emptySet(),
+        )
+        val contexts =
+            listOf(
+                null to ToolTrustContext.TrustUnavailable,
+                TrustState(null, emptySet()) to ToolTrustContext.NoBundle,
+                TrustState(bundle, emptySet()) to ToolTrustContext.FromBundle(42),
             )
-        for (level in ClientFilterLevel.entries) {
-            val result = runtime.evaluate(meta, level)
-            assertEquals(LightInstallDecision.Allow, result.decision)
-            val exception =
-                if (level == ClientFilterLevel.AllowAllApks) {
-                    AdmissionException.AllowAll
-                } else {
-                    AdmissionException.DeveloperHash
-                }
-            assertEquals(ToolEvaluationOutcome.ExceptionGranted(exception), result.outcome)
-            assertFalse(result.mayUseApprovalProtectedApi)
+        for ((state, context) in contexts) {
+            val runtime =
+                ToolTrustRuntime(
+                    StampVerifier { error("must not verify missing artifact") },
+                    { state },
+                    null,
+                    developerSignerBypass = { _, _ -> true },
+                )
+            for (level in ClientFilterLevel.entries) {
+                val result = runtime.evaluate(meta, level)
+                assertEquals(LightInstallDecision.Allow, result.decision)
+                val exception =
+                    if (level == ClientFilterLevel.AllowAllApks) AdmissionException.AllowAll
+                    else AdmissionException.DeveloperHash
+                assertEquals(ToolEvaluationOutcome.ExceptionGranted(exception), result.outcome)
+                assertEquals(context, result.trustContext)
+                assertFalse(result.mayUseApprovalProtectedApi)
+            }
         }
     }
 
@@ -301,6 +316,7 @@ class ToolTrustRuntimeTest {
             assertEquals(LightInstallDecision.Allow, initial.decision)
             assertTrue(initial.mayUseApprovalProtectedApi)
             val admission = backend.values.single()
+            assertEquals(1L, admission.admittedUnderBundleVersion)
 
             val withdrawn = bundle.copy(version = 2, allow = emptyList())
             state = TrustState(withdrawn, setOf(stamp))
@@ -348,7 +364,7 @@ class ToolTrustRuntimeTest {
                 setOf(stamp),
             )
             assertEquals(
-                LightInstallDecision.Purge("recalled"),
+                LightInstallDecision.Purge("recalled", bundleVersion = 4),
                 runtime.evaluate(installed, approvedLevel).decision,
             )
         } finally {

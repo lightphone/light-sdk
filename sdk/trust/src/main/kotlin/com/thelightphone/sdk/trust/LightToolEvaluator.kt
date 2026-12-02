@@ -27,6 +27,24 @@ enum class ToolProvenance {
     Unverified,
 }
 
+/** The trust state available to the evaluator, independent of the APK's verdict. */
+sealed interface ToolTrustContext {
+    data object TrustUnavailable : ToolTrustContext
+
+    data object NoBundle : ToolTrustContext
+
+    data class FromBundle(val version: Long) : ToolTrustContext
+
+    companion object {
+        fun from(state: TrustState?): ToolTrustContext =
+            when {
+                state == null -> TrustUnavailable
+                state.bundle == null -> NoBundle
+                else -> FromBundle(state.bundle.version)
+            }
+    }
+}
+
 /**
  * Result of evaluating one [ToolArtifact].
  *
@@ -37,9 +55,24 @@ enum class ToolProvenance {
 data class ToolEvaluation(
     val provenance: ToolProvenance,
     val approvedByBundle: Boolean,
-    val bundleVersion: Long?,
+    val trustContext: ToolTrustContext,
     val outcome: ToolEvaluationOutcome,
 ) {
+    init {
+        val purge =
+            when (outcome) {
+                is ToolEvaluationOutcome.PolicyDecision -> outcome.decision as? LightInstallDecision.Purge
+                is ToolEvaluationOutcome.PurgeOverridden -> outcome.purge
+                else -> null
+            }
+        // a purge and its evaluation must refer to the same bundle
+        if (purge != null) {
+            require(trustContext == ToolTrustContext.FromBundle(purge.bundleVersion)) {
+                "Purge must match the evaluation's trust bundle version"
+            }
+        }
+    }
+
     val decision: LightInstallDecision
         get() =
             when (val result = outcome) {
@@ -164,7 +197,7 @@ object LightToolEvaluator {
                 emulatorDevelopmentSigner -> ToolProvenance.EmulatorDevelopment
                 else -> ToolProvenance.Unverified
             }
-        return ToolEvaluation(provenance, approvedByBundle, state?.version, outcome)
+        return ToolEvaluation(provenance, approvedByBundle, ToolTrustContext.from(state), outcome)
     }
 
     // an update, a reinstall, or an earlier bypass can't borrow a normal admission

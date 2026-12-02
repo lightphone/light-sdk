@@ -4,6 +4,7 @@ import com.thelightphone.sdk.trust.AdmissionException
 import com.thelightphone.sdk.trust.AdmissionRemovalOutcome
 import com.thelightphone.sdk.trust.DenyReason
 import com.thelightphone.sdk.trust.ToolEvaluation
+import com.thelightphone.sdk.trust.ToolTrustContext
 
 interface ToolTrustEvaluation {
     fun evaluate(meta: LightSdkServer.ApkMetadata, level: ClientFilterLevel): ToolEvaluation
@@ -18,9 +19,13 @@ object UnavailableToolTrustEvaluation : ToolTrustEvaluation {
         unavailableOrAllowAll(level, DenyReason.TrustUnavailable)
 }
 
-internal fun unavailableOrAllowAll(level: ClientFilterLevel, reason: DenyReason): ToolEvaluation =
+internal fun unavailableOrAllowAll(
+    level: ClientFilterLevel,
+    reason: DenyReason,
+    trustContext: ToolTrustContext = ToolTrustContext.TrustUnavailable,
+): ToolEvaluation =
     if (level == ClientFilterLevel.AllowAllApks) {
-        ToolTrustRuntime.exceptionWithoutArtifact(AdmissionException.AllowAll)
+        ToolTrustRuntime.exceptionWithoutArtifact(AdmissionException.AllowAll, trustContext)
     } else {
-        ToolTrustRuntime.unavailable(reason)
+        ToolTrustRuntime.unavailable(reason, trustContext)
     }
