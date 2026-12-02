@@ -181,8 +181,11 @@ class LightAudioPlayer internal constructor(
     }
 
     private fun connectDetachedPlayer(context: Context, usage: LightAudioUsage) {
-        val token = SessionToken(context, ComponentName(context, LightAudioService::class.java))
-        val future = MediaController.Builder(context, token)
+        // The connection can outlive the activity.
+        val appContext = context.applicationContext
+        val service = ComponentName(appContext, LightAudioService::class.java)
+        val token = SessionToken(appContext, service)
+        val future = MediaController.Builder(appContext, token)
             .setConnectionHints(detachedConnectionHints(usage))
             .buildAsync()
         cancelPendingConnection = { future.cancel(false) }
@@ -193,7 +196,7 @@ class LightAudioPlayer internal constructor(
                     .onSuccess(::connectPlayer)
                     .onFailure { refuse() }
             },
-            context.mainExecutor,
+            appContext.mainExecutor,
         )
     }
 
