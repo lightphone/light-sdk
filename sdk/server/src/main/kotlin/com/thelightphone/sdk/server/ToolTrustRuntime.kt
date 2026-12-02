@@ -172,18 +172,13 @@ class ToolTrustRuntime(
         if (isInstalled) InstallationFingerprint(apkPaths.single(), firstInstallTime, lastUpdateTime)
         else null
 
-    /**
-     * Reads, hashes, and verifies the APK named by [meta], reusing the cached [ToolArtifact] is
-     * possible. Installed artifacts are cached and archives are always read fresh, because a
-     * pre-install APK file could have been replaced on disk and there's no signal to invalidate its
-     * cache entry.
-     */
+    /** Reuses verification for installed APKs. Archives are always read fresh. */
     private fun readArtifact(meta: LightSdkServer.ApkMetadata, signer: String): ToolArtifact {
-        // Split artifact binding is deliberately unsupported until a whole-install hash is
-        // specified.
-        require(meta.apkPaths.size == 1) { "Split APK admission is unsupported" }
-        val files = meta.apkPaths.map(::File)
-        require(files.all { it.isFile })
+        // admission binds one APK; there is no hash format for a split install
+        val apkPath =
+            requireNotNull(meta.apkPaths.singleOrNull()) { "Split APK admission is unsupported" }
+        val apk = File(apkPath)
+        require(apk.isFile)
         fun key() =
             StampCacheKey(
                 meta.packageName,
@@ -191,16 +186,13 @@ class ToolTrustRuntime(
                 meta.apkPaths.toList(),
                 meta.versionCode,
                 signer,
-                files.map { it.length() },
-                files.map { it.lastModified() },
+                listOf(apk.length()),
+                listOf(apk.lastModified()),
             )
         val before = key()
         if (meta.isInstalled)
             cache.get(before)?.let {
-                // the cache key alone doesn't establish identity, so we confirm the hit actually
-                // matches
-                // before trusting a verification result computed for a different
-                // package/signer/version.
+                // check the cached artifact's identity before trusting its stamp result
                 require(
                     it.packageName == meta.packageName &&
                         it.signerSha256 == signer &&
@@ -211,14 +203,13 @@ class ToolTrustRuntime(
         val artifact =
             ToolArtifact(
                 meta.packageName,
-                apkSha256(files.single()),
+                apkSha256(apk),
                 signer,
                 meta.versionCode,
-                verifier.verify(meta.apkPaths),
-                LightTrustStatementReader.read(files.single()),
+                verifier.verify(listOf(apkPath)),
+                LightTrustStatementReader.read(apk),
             )
-        // if the file changed underneath verification, the key computed now differs from `before`,
-        // so this result must not be cached (or returned) as if it were stable
+        // don't use or cache the result if the APK changed while we were reading it
         require(before == key()) { "Artifact changed during verification" }
         if (meta.isInstalled && artifact.stamp !is StampResult.Unavailable)
             cache.put(before, artifact)
