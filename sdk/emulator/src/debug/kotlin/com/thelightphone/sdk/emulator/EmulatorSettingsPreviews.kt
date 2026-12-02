@@ -1,6 +1,8 @@
 package com.thelightphone.sdk.emulator
 
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.thelightphone.sdk.emulator.backup.rememberPreviewBackupSettingsViewModel
 import com.thelightphone.sdk.server.ClientFilterLevel
@@ -41,6 +43,7 @@ fun EmulatorSettingsPreview() {
         EmulatorSettings(
             settings,
             emulatorAudioWrapper,
+            HomeScreenSettings(LocalContext.current.getSharedPreferences("preview", Context.MODE_PRIVATE)),
             Nav.Settings(),
             rememberPreviewBackupSettingsViewModel(),
         ) { }
