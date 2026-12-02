@@ -58,6 +58,8 @@ class LightAudioPlayer internal constructor(
     private val _positionMs = MutableStateFlow(0L)
     private val _durationMs = MutableStateFlow(0L)
     private val _isPlaying = MutableStateFlow(false)
+    private val _playWhenReady = MutableStateFlow(false)
+    private val _playbackState = MutableStateFlow(LightPlaybackState.Idle)
     private val _currentMediaItemIndex = MutableStateFlow(NO_MEDIA_ITEM)
     private val _queue = MutableStateFlow<List<LightQueueItem>>(emptyList())
     private val _error = MutableStateFlow<LightAudioError?>(null)
@@ -73,6 +75,13 @@ class LightAudioPlayer internal constructor(
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
     /** Whether the platform is actively advancing playback. */
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+    /**
+     * Whether playback is wanted. Unlike [isPlaying], stays `true` while
+     * buffering and after the queue ends.
+     */
+    val playWhenReady: StateFlow<Boolean> = _playWhenReady.asStateFlow()
+    /** Whether the player is idle, buffering, ready, or past the end of its queue. */
+    val playbackState: StateFlow<LightPlaybackState> = _playbackState.asStateFlow()
     /** Current queue index, or `-1` when the queue is empty. */
     val currentMediaItemIndex: StateFlow<Int> = _currentMediaItemIndex.asStateFlow()
     /** Queue entries visible to this player, including edits by another controller. */
@@ -122,7 +131,12 @@ class LightAudioPlayer internal constructor(
                 }
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                _playWhenReady.value = playWhenReady
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                _playbackState.value = playbackStateFor(playbackState)
                 updateDuration(connectedPlayer)
                 updatePosition(connectedPlayer)
                 if (playbackState == Player.STATE_ENDED) {
@@ -140,6 +154,8 @@ class LightAudioPlayer internal constructor(
         _positionMs.value = state.positionMs
         _durationMs.value = state.durationMs
         _isPlaying.value = state.isPlaying
+        _playWhenReady.value = state.playWhenReady
+        _playbackState.value = state.playbackState
         _error.value = connectedPlayer.playerError?.toLightAudioError(connectedPlayer)
         if (state.isPlaying) {
             startPositionUpdates()
@@ -459,6 +475,8 @@ internal data class ConnectedPlayerState(
     val positionMs: Long,
     val durationMs: Long,
     val isPlaying: Boolean,
+    val playWhenReady: Boolean,
+    val playbackState: LightPlaybackState,
 )
 
 internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState(
@@ -467,6 +485,8 @@ internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState
     positionMs = currentPosition.coerceAtLeast(0L),
     durationMs = duration.validDuration(),
     isPlaying = isPlaying,
+    playWhenReady = playWhenReady,
+    playbackState = playbackStateFor(playbackState),
 )
 
 /**

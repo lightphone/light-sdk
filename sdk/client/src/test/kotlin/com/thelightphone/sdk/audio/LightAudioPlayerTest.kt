@@ -66,7 +66,9 @@ class LightAudioPlayerTest {
                 "getCurrentMediaItemIndex" -> 1
                 "getCurrentPosition" -> 12_345L
                 "getDuration" -> 60_000L
-                "isPlaying" -> true
+                "isPlaying" -> false
+                "getPlayWhenReady" -> true
+                "getPlaybackState" -> Player.STATE_BUFFERING
                 else -> null
             }
         } as Player
@@ -77,7 +79,9 @@ class LightAudioPlayerTest {
                 queue = (0 until 3).map { LightQueueItem("track-$it", LightMediaMetadata("Track")) },
                 positionMs = 12_345L,
                 durationMs = 60_000L,
-                isPlaying = true,
+                isPlaying = false,
+                playWhenReady = true,
+                playbackState = LightPlaybackState.Buffering,
             ),
             livePlayer.snapshotState(),
         )
@@ -95,6 +99,8 @@ class LightAudioPlayerTest {
                 "getCurrentPosition" -> 0L
                 "getDuration" -> C.TIME_UNSET
                 "isPlaying" -> false
+                "getPlayWhenReady" -> false
+                "getPlaybackState" -> Player.STATE_IDLE
                 else -> null
             }
         } as Player
@@ -103,6 +109,7 @@ class LightAudioPlayerTest {
         assertEquals(NO_MEDIA_ITEM, state.currentMediaItemIndex)
         assertEquals(emptyList(), state.queue)
         assertEquals(0L, state.durationMs)
+        assertEquals(LightPlaybackState.Idle, state.playbackState)
     }
 
     @Test

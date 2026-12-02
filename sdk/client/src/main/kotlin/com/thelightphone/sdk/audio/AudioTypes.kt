@@ -42,6 +42,25 @@ enum class LightAudioPlayback {
     Detached,
 }
 
+/** Where a player is in preparing and playing its queue. */
+enum class LightPlaybackState {
+    /** Nothing is prepared: no queue was set, or playback stopped or failed. */
+    Idle,
+    /** Loading, and unable to play yet. */
+    Buffering,
+    /** Able to play, whether playing or paused. */
+    Ready,
+    /** The queue finished, or is empty. */
+    Ended,
+}
+
+internal fun playbackStateFor(state: Int): LightPlaybackState = when (state) {
+    Player.STATE_BUFFERING -> LightPlaybackState.Buffering
+    Player.STATE_READY -> LightPlaybackState.Ready
+    Player.STATE_ENDED -> LightPlaybackState.Ended
+    else -> LightPlaybackState.Idle
+}
+
 /** What went wrong during playback, at the granularity a tool can act on. */
 enum class LightAudioErrorKind {
     /** Network or file I/O failure. */

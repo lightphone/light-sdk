@@ -120,4 +120,12 @@ class AudioTypesTest {
             LightAudioUsage.Speech.hiddenExternalPlayerCommands().toSet()
         )
     }
+
+    @Test
+    fun playerStatesMapToPlaybackStates() {
+        assertEquals(LightPlaybackState.Idle, playbackStateFor(Player.STATE_IDLE))
+        assertEquals(LightPlaybackState.Buffering, playbackStateFor(Player.STATE_BUFFERING))
+        assertEquals(LightPlaybackState.Ready, playbackStateFor(Player.STATE_READY))
+        assertEquals(LightPlaybackState.Ended, playbackStateFor(Player.STATE_ENDED))
+    }
 }
