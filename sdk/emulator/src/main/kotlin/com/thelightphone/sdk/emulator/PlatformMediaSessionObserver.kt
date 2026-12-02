@@ -49,6 +49,7 @@ data class PlatformMediaSession(
     val usage: String?,
 ) {
     val isPlaying: Boolean get() = playbackState == PlaybackState.STATE_PLAYING
+    val isPaused: Boolean get() = playbackState == PlaybackState.STATE_PAUSED
 
     fun supports(action: Long): Boolean = (actions and action) != 0L
 }
@@ -90,6 +91,11 @@ class PlatformMediaSessionObserver(
     fun next() = sendTransportCommand(PlaybackState.ACTION_SKIP_TO_NEXT) { skipToNext() }
     fun rewind() = sendTransportCommand(PlaybackState.ACTION_REWIND) { rewind() }
     fun fastForward() = sendTransportCommand(PlaybackState.ACTION_FAST_FORWARD) { fastForward() }
+
+    /** Sends Stop whether or not the session advertises it, as LightOS does. */
+    fun stop() {
+        selectedController.value?.transportControls?.stop()
+    }
 
     /** Opens the session's own activity, else launches its app. */
     fun open() {

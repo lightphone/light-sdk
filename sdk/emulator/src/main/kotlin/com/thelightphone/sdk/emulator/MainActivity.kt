@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -252,28 +251,53 @@ private fun LightLockscreen(
                 Spacer(Modifier.weight(1f))
                 LightIcon(icon = LightIcons.BATTERY_CHARGING, size = 1f)
             }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                var time by remember { mutableStateOf(LocalTime.now()) }
-
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        time = LocalTime.now()
-                        delay(1000)
-                    }
+            var time by remember { mutableStateOf(LocalTime.now()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    time = LocalTime.now()
+                    delay(1000)
                 }
-
-                val formatter = remember { DateTimeFormatter.ofPattern("h:mm") }
+            }
+            val formatter = remember { DateTimeFormatter.ofPattern("h:mm") }
+            val clock = @Composable { LightText(time.format(formatter), variant = LightTextVariant.Title) }
+            // Like LightOS, the clock's position follows whether a session existed when the lock
+            // screen opened, so stopping playback doesn't reflow the screen until it reopens.
+            val hadMediaSessionAtOpen = remember { mediaSession != null }
+            // LightOS's date line, blank by default, still takes its space
+            val dateLine = @Composable { LightText(" ", variant = LightTextVariant.Copy) }
+            if (hadMediaSessionAtOpen) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(BiasAlignment(0f, -0.1f))
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 1f.gridUnitsAsDp())
+                        .padding(top = (1f + 1.69f).gridUnitsAsDp(), bottom = 2f.gridUnitsAsDp())
                 ) {
-                    LightText(time.format(formatter), variant = LightTextVariant.Title)
-                    Spacer(Modifier.height(0.75f.gridUnitsAsDp()))
+                    dateLine()
+                    Spacer(Modifier.height(0.29f.gridUnitsAsDp()))
+                    clock()
                     PlatformMediaSessionControls(mediaSession, onMediaControl, onMediaOpen)
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 1f.gridUnitsAsDp())
+                        .padding(top = (1f + 2f).gridUnitsAsDp(), bottom = 2f.gridUnitsAsDp())
+                ) {
+                    dateLine()
+                    Box(Modifier.padding(bottom = 1.25f.gridUnitsAsDp())) { clock() }
+                    Box(Modifier.fillMaxWidth().padding(bottom = 1.5f.gridUnitsAsDp())) {
+                        if (mediaSession == null) {
+                            Spacer(Modifier.height(3f.gridUnitsAsDp()))
+                        } else {
+                            PlatformMediaSessionControls(mediaSession, onMediaControl, onMediaOpen)
+                        }
+                    }
                 }
             }
             Box(Modifier.clickable(onClick = onUnlockClicked)) {

@@ -1,12 +1,14 @@
 package com.thelightphone.sdk.emulator
 
 import android.media.session.PlaybackState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,11 +26,14 @@ import com.thelightphone.sdk.ui.LightThemeColors
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 
+private const val ICON_SIZE = 1.8f
+
 enum class MediaControl(
     val action: Long,
     val icon: LightIconConfiguration,
     val send: PlatformMediaSessionObserver.() -> Unit,
 ) {
+    Stop(PlaybackState.ACTION_STOP, LightIcons.STOP, PlatformMediaSessionObserver::stop),
     Play(PlaybackState.ACTION_PLAY, LightIcons.PLAY, PlatformMediaSessionObserver::play),
     Pause(PlaybackState.ACTION_PAUSE, LightIcons.PAUSE, PlatformMediaSessionObserver::pause),
     Previous(PlaybackState.ACTION_SKIP_TO_PREVIOUS, LightIcons.REWIND, PlatformMediaSessionObserver::previous),
@@ -38,9 +43,11 @@ enum class MediaControl(
 }
 
 /**
- * Now-playing metadata and transport controls, modeled after LightOS's Standby
- * controls: ±15s for speech, previous/next otherwise. Every line and slot keeps
- * its space with or without a [session], so nothing around it moves.
+ * Transport controls above now-playing metadata, modeled after LightOS's
+ * Standby controls: ±15s for speech, previous/next otherwise, and Stop while
+ * paused. Slots the session doesn't support stay blank, and both metadata
+ * lines always take their space, so nothing moves as the session changes.
+ * Renders nothing without a [session].
  */
 @Composable
 fun PlatformMediaSessionControls(
@@ -49,54 +56,70 @@ fun PlatformMediaSessionControls(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val speech = session?.usage == "speech"
-    val back = if (speech) MediaControl.Rewind else MediaControl.Previous
-    val playPause = if (session?.isPlaying == true) MediaControl.Pause else MediaControl.Play
-    val forward = if (speech) MediaControl.FastForward else MediaControl.Next
+    if (session == null) return
+    val (firstLine, secondLine) = metadataLines(session)
     Column(modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().lightClickable(enabled = session != null, onClick = onOpen)) {
-            MetadataLine(session?.artist)
-            MetadataLine(session?.title)
-        }
         Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(3.5f.gridUnitsAsDp())
+            modifier = Modifier.fillMaxWidth().height(2.6f.gridUnitsAsDp())
         ) {
-            ControlSlot(session, back, onControl, Alignment.CenterStart)
-            ControlSlot(session, playPause, onControl, Alignment.Center)
-            ControlSlot(session, forward, onControl, Alignment.CenterEnd)
+            controlSlots(session).forEach { control ->
+                Box(Modifier.width(ICON_SIZE.gridUnitsAsDp()), contentAlignment = Alignment.Center) {
+                    if (control != null) {
+                        LightIcon(
+                            icon = control.icon,
+                            size = ICON_SIZE,
+                            modifier = Modifier.lightClickable { onControl(control) }
+                        )
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .lightClickable(onClick = onOpen)
+                .padding(top = 1.7f.gridUnitsAsDp())
+        ) {
+            MetadataLine(firstLine)
+            MetadataLine(secondLine)
         }
     }
+}
+
+/**
+ * The control slots, left to right; a null slot is one the session doesn't
+ * support and stays blank. Stop shows while paused whether or not the session
+ * advertises it, as LightOS sends it regardless.
+ */
+internal fun controlSlots(session: PlatformMediaSession): List<MediaControl?> {
+    val speech = session.usage == "speech"
+    return listOfNotNull(
+        if (speech) MediaControl.Rewind else MediaControl.Previous,
+        MediaControl.Stop.takeIf { session.isPaused },
+        if (session.isPlaying) MediaControl.Pause else MediaControl.Play,
+        if (speech) MediaControl.FastForward else MediaControl.Next,
+    ).map { control -> control.takeIf { it == MediaControl.Stop || session.supports(it.action) } }
+}
+
+/** Artist over title; a lone title moves up to the first line. */
+internal fun metadataLines(session: PlatformMediaSession): Pair<String?, String?> {
+    val artist = session.artist?.trim()?.ifEmpty { null }
+    val title = session.title?.trim()?.ifEmpty { null }
+    return (artist ?: title) to title.takeIf { artist != null }
 }
 
 @Composable
 private fun MetadataLine(text: String?) {
     LightText(
-        text = text?.ifEmpty { null } ?: " ",
+        text = text ?: " ",
         variant = LightTextVariant.Fine,
         align = TextAlign.Center,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth()
     )
-}
-
-@Composable
-private fun RowScope.ControlSlot(
-    session: PlatformMediaSession?,
-    control: MediaControl,
-    onControl: (MediaControl) -> Unit,
-    alignment: Alignment,
-) {
-    Box(Modifier.weight(1f), contentAlignment = alignment) {
-        if (session?.supports(control.action) == true) {
-            LightIcon(
-                icon = control.icon,
-                size = 1.8f,
-                modifier = Modifier.lightClickable { onControl(control) }
-            )
-        }
-    }
 }
 
 internal fun previewSession(usage: String, playing: Boolean) = PlatformMediaSession(
