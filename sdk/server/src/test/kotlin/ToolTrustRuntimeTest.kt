@@ -211,6 +211,50 @@ class ToolTrustRuntimeTest {
     }
 
     @Test
+    fun `an APK changed during verification is refused and not cached`() {
+        val apk = Files.createTempFile("runtime-changing-", ".apk").toFile()
+        try {
+            ZipOutputStream(apk.outputStream()).use {
+                it.putNextEntry(ZipEntry("META-INF/light-trust.json"))
+                it.write(json.toByteArray())
+                it.closeEntry()
+            }
+            val original = apk.readBytes()
+            val originalModified = Files.getLastModifiedTime(apk.toPath())
+            val backend = Memory()
+            var verifies = 0
+            val runtime =
+                ToolTrustRuntime(
+                    StampVerifier { paths ->
+                        assertEquals(listOf(apk.path), paths)
+                        if (++verifies == 1) apk.appendBytes(byteArrayOf(0))
+                        StampResult.Verified(stamp, emptyList())
+                    },
+                    { TrustState(null, setOf(stamp)) },
+                    AdmissionStore(backend),
+                )
+            val meta =
+                LightSdkServer.ApkMetadata(
+                    "example.tool", "1", 7, listOf(signer), listOf(apk.path), 1, firstInstallTime = 1,
+                )
+            val level = ClientFilterLevel.AllowLightSignedApks
+            assertEquals(
+                LightInstallDecision.Deny(DenyReason.ArtifactUnavailable),
+                runtime.evaluate(meta, level).decision,
+            )
+            assertTrue(backend.values.isEmpty())
+
+            apk.writeBytes(original)
+            Files.setLastModifiedTime(apk.toPath(), originalModified)
+            assertEquals(LightInstallDecision.Allow, runtime.evaluate(meta, level).decision)
+            assertEquals(2, verifies)
+            assertEquals(1, backend.values.size)
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test
     fun `approval withdrawal keeps the installed artifact but does not admit an update`() {
         val directory = Files.createTempDirectory("runtime-update-").toFile()
         try {

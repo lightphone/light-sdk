@@ -102,7 +102,7 @@ object LightSdkServer {
 
     var isSdkVersionSupported: (sdkVersion: String) -> Boolean = { true }
 
-    /** Keeps only the installed clients allowed to run under [settings]'s current filter level. */
+    /** Keeps installed clients allowed by trust evaluation and runtime enforcement. */
     fun List<InstalledClient>.filterAllowedInstalledTools(
         settings: LightSdkServerSettings
     ): List<InstalledClient> {

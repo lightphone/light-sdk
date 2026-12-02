@@ -58,12 +58,12 @@ private fun parseJson(bytes: ByteArray): JsonElement {
 }
 
 object LightTrustStatementParser {
-    /** Parsing is structural only; callers must first verify the containing APK's stamp. */
+    /** Parses the fields without authenticating them. Verify the APK's stamp before trusting them. */
     fun parse(bytes: ByteArray): TrustResult<LightTrustStatement> = parsed {
         val root = parseJson(bytes).obj("statement")
         root.schema()
         val tool = root.field("tool").obj("tool")
-        // Extra statement fields cannot confer approval; only the bundle does that.
+        // extra fields can't grant approval; only the bundle can
         LightTrustStatement(1, LightTrustTool(tool.string("id"), tool.number("versionCode"),
             tool.string("versionName"), tool.string("gitUrl"), tool.string("gitCommit")),
             root.string("sdkGitRef"), root.string("devId"), root.hash("signerSha256"),

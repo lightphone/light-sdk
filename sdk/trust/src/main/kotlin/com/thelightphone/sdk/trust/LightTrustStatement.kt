@@ -1,9 +1,8 @@
 package com.thelightphone.sdk.trust
 
 /**
- * Identity of the tool a [LightTrustStatement] describes. [id] and [versionCode] are what trust
- * decisions key off of (approval lookup, block matching, the manifest versionCode check); the rest
- * is provenance recorded for humans, not evaluated by policy.
+ * The tool a [LightTrustStatement] describes. [id] and [versionCode] must match the APK manifest
+ * before the statement can be used for approval. The other fields are for reference.
  */
 data class LightTrustTool(
     val id: String,
@@ -14,12 +13,11 @@ data class LightTrustTool(
 )
 
 /**
- * The claim a Light build embeds in an APK (`META-INF/light-trust.json`), read by
- * [LightTrustStatementReader] once the APK's source stamp has verified.
+ * The claim a Light build embeds in an APK (`META-INF/light-trust.json`).
  *
- * A statement only asserts "this is what the SDK built" — it does not itself confer approval or
- * trust. [LightTrustStatementParser] parses it structurally only; only a trust bundle's `allow`
- * entries (matched against [signerSha256] and [buildId]) can actually approve an install.
+ * [LightTrustStatementReader] can parse it without authenticating it. Policy trusts it only
+ * after checking the source stamp and matching the statement to the APK. Approval comes from
+ * the trust bundle, not the statement.
  */
 data class LightTrustStatement(
     /** Always `1` today; parsing rejects anything else. */
