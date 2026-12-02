@@ -119,6 +119,41 @@ class LightAudioPlayerTest {
     }
 
     @Test
+    fun multiItemEditsClampToTheQueue() {
+        val calls = mutableListOf<String>()
+        val threeItems = Proxy.newProxyInstance(
+            Player::class.java.classLoader,
+            arrayOf(Player::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getMediaItemCount" -> 3
+                "addMediaItems", "replaceMediaItems" -> {
+                    calls += "${method.name}(${args!!.dropLast(1).joinToString()})"
+                    null
+                }
+                else -> null
+            }
+        } as Player
+        val items = listOf(MediaItem.Builder().setMediaId("a").build())
+
+        addMediaItemsClamped(threeItems, 1, items)
+        addMediaItemsClamped(threeItems, 9, items)
+        replaceMediaItemsClamped(threeItems, 1, 9, items)
+        replaceMediaItemsClamped(threeItems, 3, 3, items)
+        replaceMediaItemsClamped(threeItems, 4, 5, items)
+
+        assertEquals(
+            listOf(
+                "addMediaItems(1)",
+                "addMediaItems(3)",
+                "replaceMediaItems(1, 3)",
+                "replaceMediaItems(3, 3)",
+            ),
+            calls,
+        )
+    }
+
+    @Test
     fun itemIdentityFallsBackToLocationAndSurvivesRelocation() {
         val located = LightAudioItem(
             source = LightAudioSource.UrlSource("https://cdn.example.com/a.mp3?token=first"),

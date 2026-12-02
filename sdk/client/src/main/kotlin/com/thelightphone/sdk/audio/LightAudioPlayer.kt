@@ -270,6 +270,18 @@ class LightAudioPlayer internal constructor(
     }
 
     /**
+     * Inserts [items] at [index] in one queue update, shifting later items back.
+     * An [index] past the end appends.
+     *
+     * @throws IllegalArgumentException when [index] is negative
+     */
+    fun addMediaItems(index: Int, items: List<LightAudioItem>) {
+        require(index >= 0) { "Queue index must not be negative" }
+        val mediaItems = items.map(LightAudioItem::toMediaItem)
+        commands.dispatch { player -> addMediaItemsClamped(player, index, mediaItems) }
+    }
+
+    /**
      * Removes the item at [index]. Removing the current item advances to the
      * next one. An [index] past the end changes nothing.
      *
@@ -315,6 +327,26 @@ class LightAudioPlayer internal constructor(
         val mediaItem = item.toMediaItem()
         commands.dispatch { player ->
             if (index < player.mediaItemCount) player.replaceMediaItem(index, mediaItem)
+        }
+    }
+
+    /**
+     * Replaces the items from [fromIndex] up to but not including [toIndex] with
+     * [items] in one queue update. The sizes may differ: an empty range inserts,
+     * and empty [items] removes. A [toIndex] past the end stops at the end, and a
+     * [fromIndex] past the end changes nothing. Playback of the current item is
+     * uninterrupted when it is outside the range. When it is inside, playback
+     * moves to the first of [items] from its beginning, or with empty [items] to
+     * the item after the range, as [removeMediaItem] does.
+     *
+     * @throws IllegalArgumentException when [fromIndex] is negative or greater
+     *   than [toIndex]
+     */
+    fun replaceMediaItems(fromIndex: Int, toIndex: Int, items: List<LightAudioItem>) {
+        require(fromIndex in 0..toIndex) { "Queue range must not be negative or reversed" }
+        val mediaItems = items.map(LightAudioItem::toMediaItem)
+        commands.dispatch { player ->
+            replaceMediaItemsClamped(player, fromIndex, toIndex, mediaItems)
         }
     }
 
@@ -437,6 +469,22 @@ internal fun startPlayback(player: Player) {
 /** media3's start position for [startPositionMs], where `0` keeps the item's default. */
 internal fun startPositionFor(startPositionMs: Long): Long =
     if (startPositionMs == 0L) C.TIME_UNSET else startPositionMs
+
+internal fun addMediaItemsClamped(player: Player, index: Int, items: List<MediaItem>) {
+    player.addMediaItems(index.coerceAtMost(player.mediaItemCount), items)
+}
+
+internal fun replaceMediaItemsClamped(
+    player: Player,
+    fromIndex: Int,
+    toIndex: Int,
+    items: List<MediaItem>,
+) {
+    val count = player.mediaItemCount
+    if (fromIndex <= count) {
+        player.replaceMediaItems(fromIndex, toIndex.coerceAtMost(count), items)
+    }
+}
 
 internal suspend fun awaitPlayerReady(
     availability: StateFlow<LightAudioPlayerAvailability>,

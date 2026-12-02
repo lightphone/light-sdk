@@ -129,7 +129,7 @@ player.play()
 ```
 
 - Use `pause` and `stop` for transport; `seekTo` jumps within an item, `seekToDefaultPosition(index)` selects a queue item, and `skipToPrevious()` or `skipToNext()` selects an adjacent item.
-- Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
+- Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. For large edits, such as a shuffle, use `addMediaItems` and `replaceMediaItems`: each makes one queue update, however many items change. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
 - Pass `startPositionMs` to `setMediaQueue` to resume partway through an item. Calling `seekTo` straight afterwards goes to `0`, because the duration isn't known yet.
 - Set `speed` to change playback rate; values at or below zero clamp to the minimum supported rate.
 - Use `setSource(File)` as a convenience for a one-item local-file queue.
@@ -141,7 +141,7 @@ player.play()
 
 ##### Editing the queue
 
-A negative index is a mistake and throws. An index past the end is not: a queue can change underneath a tool, so `addMediaItem` appends, `moveMediaItem` clamps its destination to the end, and everything else does nothing.
+A negative index is a mistake and throws. An index past the end is not: a queue can change underneath a tool, so `addMediaItem` and `addMediaItems` append, `moveMediaItem` and `replaceMediaItems` clamp their `toIndex` to the end, and everything else does nothing.
 
 `replaceMediaItem` replaces an item's source, which is how to hand the player a re-resolved URL. Replacing the current item can restart it from the beginning; save its position and seek afterward if you need to resume there. Give both items the same `LightAudioItem.id` so they name the same audio:
 
