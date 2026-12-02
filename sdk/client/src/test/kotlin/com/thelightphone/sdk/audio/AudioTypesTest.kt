@@ -88,6 +88,14 @@ class AudioTypesTest {
     }
 
     @Test
+    fun onlyMusicAndSpeechPauseWhenHeadphonesDisconnect() {
+        assertEquals(
+            listOf(LightAudioUsage.Music, LightAudioUsage.Speech),
+            LightAudioUsage.entries.filter { it.pausesWhenHeadphonesDisconnect() },
+        )
+    }
+
+    @Test
     fun anItemsOwnUsageWinsOverThePlayers() {
         assertEquals(LightAudioUsage.Speech, effectiveUsage(LightAudioUsage.Speech, LightAudioUsage.Music))
         assertEquals(LightAudioUsage.Music, effectiveUsage(null, LightAudioUsage.Music))

@@ -37,6 +37,7 @@ internal fun buildSdkExoPlayer(
     onUsageChanged: (LightAudioUsage) -> Unit = {},
 ): ExoPlayer {
     val builder = ExoPlayer.Builder(context)
+        .setHandleAudioBecomingNoisy(usage.pausesWhenHeadphonesDisconnect())
     if (cache != null) {
         val network = CacheDataSource.Factory()
             .setCache(mediaCacheStore.open(context, cache))
@@ -73,6 +74,7 @@ private class ItemUsageFollower(
         if (usage == applied) return
         applied = usage
         player.setAudioAttributes(usage.toMedia3AudioAttributes(), true)
+        player.setHandleAudioBecomingNoisy(usage.pausesWhenHeadphonesDisconnect())
         onUsageChanged(usage)
     }
 }

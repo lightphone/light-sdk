@@ -212,6 +212,15 @@ internal fun LightAudioUsage.isItemUsage(): Boolean = when (this) {
     LightAudioUsage.Alarm, LightAudioUsage.VoiceCall -> false
 }
 
+/**
+ * Whether disconnecting headphones or Bluetooth pauses playback instead of
+ * moving it to the speaker.
+ */
+internal fun LightAudioUsage.pausesWhenHeadphonesDisconnect(): Boolean = when (this) {
+    LightAudioUsage.Music, LightAudioUsage.Speech -> true
+    LightAudioUsage.Alarm, LightAudioUsage.VoiceCall -> false
+}
+
 /** The usage an item plays with: its own, else the player's. */
 internal fun effectiveUsage(itemUsage: LightAudioUsage?, playerUsage: LightAudioUsage): LightAudioUsage =
     itemUsage ?: playerUsage

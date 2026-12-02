@@ -138,6 +138,7 @@ player.play()
 - Observe `isPlaying` for the actual state. While a stream buffers it is `false`, but `playWhenReady` stays `true`, so a tool can tell waiting from paused.
 - `playbackState` becomes `Ended` when the queue finishes.
 - Transient focus loss pauses and later resumes playback, while duckable loss lowers the volume.
+- `Music` and `Speech` pause when headphones or a Bluetooth device disconnect.
 
 ##### Editing the queue
 
