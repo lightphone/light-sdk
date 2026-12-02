@@ -70,10 +70,10 @@ class TrustBundleTest {
 
         // the image is newer, so open() tries to persist it; when that write fails it still serves
         // v42 from memory, because the next boot picks the image over v41 again
-        val reported = mutableListOf<TrustFailure>()
+        val reported = mutableListOf<TrustRecordIssue>()
         val unsaved = success(LightTrustStore.open(verifier(), memory, emptySet(), image, reported::add))
         assertEquals(42, unsaved.state().version)
-        assertEquals(listOf<TrustFailure>(TrustFailure.PersistenceFailed), reported)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.NotSaved(TrustFailure.PersistenceFailed)), reported)
 
         // the failed write left the old record intact
         assertSame(old, memory.record)
@@ -103,7 +103,7 @@ class TrustBundleTest {
         memory.record = fixture("foreign-key")
         reported.clear()
         assertEquals(42, success(LightTrustStore.open(verifier(), memory, emptySet(), image, reported::add)).state().version)
-        assertEquals(listOf<TrustFailure>(TrustFailure.InvalidSignature), reported)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.Ignored(TrustFailure.InvalidSignature)), reported)
         assertContentEquals(image.bytes, memory.record!!.bytes)
     }
 
@@ -311,9 +311,9 @@ class TrustBundleTest {
 
         // 1. storage has somehow a bundle signed by the wrong key: with no image, start empty
         memory.record = fixture("foreign-key")
-        val reported = mutableListOf<TrustFailure>()
+        val reported = mutableListOf<TrustRecordIssue>()
         assertNull(success(LightTrustStore.open(verifier(), memory, emptySet(), report = reported::add)).state().version)
-        assertEquals(listOf<TrustFailure>(TrustFailure.InvalidSignature), reported)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.Ignored(TrustFailure.InvalidSignature)), reported)
 
         // 2. got an OTA upgrade: storage has v41, and fw image has v42.
         memory.record = signed(validText().replace("\"version\": 42", "\"version\": 41"))
@@ -329,7 +329,7 @@ class TrustBundleTest {
         reported.clear()
         assertNull(success(LightTrustStore.open(verifier(), broken, emptySet(), report = reported::add)).state().version)
         assertEquals(42, success(LightTrustStore.open(verifier(), broken, emptySet(), fixture("valid"))).state().version)
-        assertEquals(listOf<TrustFailure>(TrustFailure.PersistenceFailed), reported)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.Ignored(TrustFailure.UnreadableRecord("read failed"))), reported)
 
         // 4. empty storage and firmware
         assertNull(success(LightTrustStore.open(verifier(), Memory(), emptySet())).state().version)
@@ -398,6 +398,30 @@ class TrustBundleTest {
     }
 
     @Test
+    fun `a corrupt record file is reported as ignored and unreadable, then replaced`() {
+        val directory = Files.createTempDirectory("trust-corrupt-test")
+        val path = directory.resolve("bundle.dat")
+        try {
+            FileTrustPersistence(path).write(fixture("valid"))
+            val bytes = Files.readAllBytes(path)
+            bytes[40] = (bytes[40].toInt() xor 1).toByte()
+            Files.write(path, bytes)
+
+            val reported = mutableListOf<TrustRecordIssue>()
+            val store = LightTrustStore.open(verifier(), FileTrustPersistence(path), emptySet(), fixture("valid"), reported::add)
+            assertEquals(42, success(store).state().version)
+            assertEquals<List<TrustRecordIssue>>(
+                listOf(TrustRecordIssue.Ignored(TrustFailure.UnreadableRecord("Corrupt trust bundle data"))),
+                reported,
+            )
+            assertContentEquals(fixture("valid").bytes, FileTrustPersistence(path).read()!!.bytes)
+        } finally {
+            Files.deleteIfExists(path)
+            Files.deleteIfExists(directory)
+        }
+    }
+
+    @Test
     fun `a post-replacement failure keeps the live and reopened version floors aligned`() {
         val directory = Files.createTempDirectory("trust-durability-test")
         val path = directory.resolve("bundle.dat")
@@ -422,10 +446,10 @@ class TrustBundleTest {
             assertEquals(TrustFailure.VersionNotNewer(41, 42), failure(store.accept(old)))
 
             disk.write(old)
-            val reported = mutableListOf<TrustFailure>()
+            val reported = mutableListOf<TrustRecordIssue>()
             val opening = LightTrustStore.open(verifier(), persistence, emptySet(), next, reported::add)
             assertEquals(42L, success(opening).state().version)
-            assertEquals(listOf<TrustFailure>(TrustFailure.PersistenceDurabilityUnknown(42)), reported)
+            assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.NotSaved(TrustFailure.PersistenceDurabilityUnknown(42))), reported)
             assertEquals(reopened.state(), success(LightTrustStore.open(verifier(), disk, emptySet())).state())
         } finally {
             Files.deleteIfExists(path)

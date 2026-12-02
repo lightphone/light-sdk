@@ -29,6 +29,17 @@ interface TrustPersistence {
 internal class TrustWriteDurabilityUnknown(cause: Exception) :
     IOException("Trust bundle was replaced but its durability could not be confirmed", cause)
 
+/** A problem [LightTrustStore.open] recovered from without failing. */
+sealed interface TrustRecordIssue {
+    val reason: TrustFailure
+
+    /** The saved record was unreadable or failed verification, so it was treated as missing. */
+    data class Ignored(override val reason: TrustFailure) : TrustRecordIssue
+
+    /** The opened bundle could not be saved; it is served from memory until the next start. */
+    data class NotSaved(override val reason: TrustFailure) : TrustRecordIssue
+}
+
 data class TrustState(val bundle: LightTrustBundle?, val trustedStampCerts: Set<String>) {
     val version: Long?
         get() = bundle?.version
@@ -92,14 +103,14 @@ private constructor(
          * Opens the newer of [imageBundle] and the saved record. A saved record that can't be read
          * or verified is treated as missing, so the store starts from [imageBundle] (or empty) and
          * the next accepted bundle replaces the record. Only an invalid [imageBundle] or
-         * [imagePins] fails. Each discarded record and each failed save is passed to [report].
+         * [imagePins] fails. A discarded record and a failed save are passed to [report].
          */
         fun open(
             verifier: LightTrustBundleVerifier,
             persistence: TrustPersistence,
             imagePins: Set<String>,
             imageBundle: SignedTrustBundle? = null,
-            report: (TrustFailure) -> Unit = {},
+            report: (TrustRecordIssue) -> Unit = {},
         ): TrustResult<LightTrustStore> {
             if (imagePins.any { !Regex("[0-9a-f]{64}").matches(it) }) {
                 return TrustResult.Failure(TrustFailure.InvalidField("imagePins"))
@@ -115,12 +126,14 @@ private constructor(
                 try {
                     persistence.read()?.let { signed ->
                         when (val result = verifier.verify(signed.bytes, signed.signature)) {
-                            is TrustResult.Failure -> null.also { report(result.reason) }
+                            is TrustResult.Failure ->
+                                null.also { report(TrustRecordIssue.Ignored(result.reason)) }
                             is TrustResult.Success -> VerifiedBundle(signed, result.value)
                         }
                     }
-                } catch (_: Exception) {
-                    null.also { report(TrustFailure.PersistenceFailed) }
+                } catch (error: Exception) {
+                    val detail = error.message ?: error::class.java.simpleName
+                    null.also { report(TrustRecordIssue.Ignored(TrustFailure.UnreadableRecord(detail))) }
                 }
             // the image wins a tie
             val winner =
@@ -132,9 +145,13 @@ private constructor(
                 try {
                     persistence.write(winner.signed)
                 } catch (_: TrustWriteDurabilityUnknown) {
-                    report(TrustFailure.PersistenceDurabilityUnknown(winner.bundle.version))
+                    report(
+                        TrustRecordIssue.NotSaved(
+                            TrustFailure.PersistenceDurabilityUnknown(winner.bundle.version)
+                        )
+                    )
                 } catch (_: Exception) {
-                    report(TrustFailure.PersistenceFailed)
+                    report(TrustRecordIssue.NotSaved(TrustFailure.PersistenceFailed))
                 }
             }
             return TrustResult.Success(LightTrustStore(verifier, persistence, imagePins, winner?.bundle))

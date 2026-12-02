@@ -23,6 +23,9 @@ sealed interface TrustFailure {
 
     data object PersistenceFailed : TrustFailure
 
+    /** The saved record could not be read or decoded. */
+    data class UnreadableRecord(val detail: String) : TrustFailure
+
     data object CandidateChanged : TrustFailure
 
     /** This verified version reached the live file. Its survival after a crash is uncertain. */
