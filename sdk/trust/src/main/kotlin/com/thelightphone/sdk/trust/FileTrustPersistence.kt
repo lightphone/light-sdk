@@ -16,7 +16,8 @@ import java.security.MessageDigest
 
 /**
  * Dedicated private file; never point this backend at an admission or stamp cache file. Missing
- * records return null. Read failures, including corrupt records, propagate to the caller.
+ * records return null. Read failures, including corrupt records, throw; [LightTrustStore.open]
+ * treats them as a missing record.
  */
 class FileTrustPersistence(private val path: Path) : TrustPersistence {
     companion object {

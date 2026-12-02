@@ -29,6 +29,17 @@ interface TrustPersistence {
 internal class TrustWriteDurabilityUnknown(cause: Exception) :
     IOException("Trust bundle was replaced but its durability could not be confirmed", cause)
 
+/** A problem [LightTrustStore.open] recovered from without failing. */
+sealed interface TrustRecordIssue {
+    val reason: TrustFailure
+
+    /** The saved record was unreadable or failed verification, so it was treated as missing. */
+    data class Ignored(override val reason: TrustFailure) : TrustRecordIssue
+
+    /** The opened bundle could not be saved; it is served from memory until the next start. */
+    data class NotSaved(override val reason: TrustFailure) : TrustRecordIssue
+}
+
 data class TrustState(val bundle: LightTrustBundle?, val trustedStampCerts: Set<String>) {
     val version: Long?
         get() = bundle?.version
@@ -88,44 +99,59 @@ private constructor(
     companion object {
         private data class VerifiedBundle(val signed: SignedTrustBundle, val bundle: LightTrustBundle)
 
+        /**
+         * Opens the newer of [imageBundle] and the saved record. A saved record that can't be read
+         * or verified is treated as missing, so the store starts from [imageBundle] (or empty) and
+         * the next accepted bundle replaces the record. Only an invalid [imageBundle] or
+         * [imagePins] fails. A discarded record and a failed save are passed to [report].
+         */
         fun open(
             verifier: LightTrustBundleVerifier,
             persistence: TrustPersistence,
             imagePins: Set<String>,
             imageBundle: SignedTrustBundle? = null,
+            report: (TrustRecordIssue) -> Unit = {},
         ): TrustResult<LightTrustStore> {
             if (imagePins.any { !Regex("[0-9a-f]{64}").matches(it) }) {
                 return TrustResult.Failure(TrustFailure.InvalidField("imagePins"))
             }
+            val image =
+                imageBundle?.let { signed ->
+                    when (val result = verifier.verify(signed.bytes, signed.signature)) {
+                        is TrustResult.Failure -> return result
+                        is TrustResult.Success -> VerifiedBundle(signed, result.value)
+                    }
+                }
             val disk =
                 try {
-                    persistence.read()
-                } catch (_: Exception) {
-                    return TrustResult.Failure(TrustFailure.PersistenceFailed)
-                }
-            var winner: VerifiedBundle? = null
-            // check the disk bundle even if it's older; a bad signature isn't a missing file
-            for (record in listOfNotNull(imageBundle, disk)) {
-                val bundle =
-                    when (val result = verifier.verify(record.bytes, record.signature)) {
-                        is TrustResult.Failure -> return result
-                        is TrustResult.Success -> result.value
+                    persistence.read()?.let { signed ->
+                        when (val result = verifier.verify(signed.bytes, signed.signature)) {
+                            is TrustResult.Failure ->
+                                null.also { report(TrustRecordIssue.Ignored(result.reason)) }
+                            is TrustResult.Success -> VerifiedBundle(signed, result.value)
+                        }
                     }
-                // the image goes first, so it wins when the versions tie
-                if (winner == null || bundle.version > winner.bundle.version) {
-                    winner = VerifiedBundle(record, bundle)
+                } catch (error: Exception) {
+                    val detail = error.message ?: error::class.java.simpleName
+                    null.also { report(TrustRecordIssue.Ignored(TrustFailure.UnreadableRecord(detail))) }
                 }
-            }
-            // save the chosen bundle before serving it so its version floor survives restart
-            if (winner != null && (disk == null || !winner.signed.hasSameContent(disk))) {
+            // the image wins a tie
+            val winner =
+                if (disk != null && (image == null || disk.bundle.version > image.bundle.version)) disk
+                else image
+            // persist the chosen bundle so its version floor survives restart; if that fails, the
+            // next start picks the same winner again, so serving it from memory is safe
+            if (winner != null && (disk == null || !winner.signed.hasSameContent(disk.signed))) {
                 try {
                     persistence.write(winner.signed)
                 } catch (_: TrustWriteDurabilityUnknown) {
-                    return TrustResult.Failure(
-                        TrustFailure.PersistenceDurabilityUnknown(winner.bundle.version)
+                    report(
+                        TrustRecordIssue.NotSaved(
+                            TrustFailure.PersistenceDurabilityUnknown(winner.bundle.version)
+                        )
                     )
                 } catch (_: Exception) {
-                    return TrustResult.Failure(TrustFailure.PersistenceFailed)
+                    report(TrustRecordIssue.NotSaved(TrustFailure.PersistenceFailed))
                 }
             }
             return TrustResult.Success(LightTrustStore(verifier, persistence, imagePins, winner?.bundle))
