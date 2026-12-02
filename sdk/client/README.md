@@ -134,6 +134,7 @@ player.play()
 - Set `speed` to change playback rate; values at or below zero clamp to the minimum supported rate.
 - Set `repeatMode` to repeat the current item or the whole queue.
 - Set `volume`, from `0` to `1`, to turn this player down without changing the phone's volume.
+- Observe `deviceVolume` and call `setDeviceVolume` to show and change the phone's media volume, also from `0` to `1`.
 - Use `setSource(File)` as a convenience for a one-item local-file queue.
 - Playback requests audio focus automatically.
 - If focus is unavailable, `play()` does nothing.

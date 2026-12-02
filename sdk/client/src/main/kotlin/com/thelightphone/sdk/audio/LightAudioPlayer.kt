@@ -65,6 +65,7 @@ class LightAudioPlayer internal constructor(
     private val _error = MutableStateFlow<LightAudioError?>(null)
     private var currentRepeatMode = LightRepeatMode.Off
     private var currentVolume = 1f
+    private val mediaVolume = MediaVolume(context.applicationContext)
     private val commands = PendingPlayerCommands()
     private var positionJob: Job? = null
     private var player: Player? = null
@@ -88,6 +89,8 @@ class LightAudioPlayer internal constructor(
     val currentMediaItemIndex: StateFlow<Int> = _currentMediaItemIndex.asStateFlow()
     /** Queue entries visible to this player, including edits by another controller. */
     val queue: StateFlow<List<LightQueueItem>> = _queue.asStateFlow()
+    /** The phone's media volume, from `0` to `1`, including changes made outside the tool. */
+    val deviceVolume: StateFlow<Float> = mediaVolume.level
     /** Current playback failure, or `null` after successful re-preparation. */
     val error: StateFlow<LightAudioError?> = _error.asStateFlow()
     /** Connection and command-acceptance lifecycle of this player. */
@@ -224,6 +227,15 @@ class LightAudioPlayer internal constructor(
             commands.dispatch { it.volume = volume }
             currentVolume = volume
         }
+
+    /**
+     * Sets the phone's media volume to the step nearest [volume], clamped to
+     * `0..1`. Affects everything that plays at media volume.
+     */
+    fun setDeviceVolume(volume: Float) {
+        commands.requireActive()
+        mediaVolume.set(volume)
+    }
 
     /** Replaces the queue with [file] and prepares it for playback. */
     fun setSource(file: File) {
@@ -444,6 +456,7 @@ class LightAudioPlayer internal constructor(
         if (released) return
         released = true
         stopPositionUpdates()
+        mediaVolume.release()
         commands.release()
         try {
             cancelPendingConnection?.invoke()
