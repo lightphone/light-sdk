@@ -88,9 +88,14 @@ admission. Under `AllowLightApprovedApks`, the new artifact must therefore be li
 bundle. Without a matching record, an installed APK also has to meet current policy before it can
 earn admission.
 
-Retention does not override a purge, unavailable trust, or an invalid artifact. It is separate
-from `mayUseApprovalProtectedApi`: protected APIs still require the APK to be currently approved and
-not purged, even if the APK can keep running.
+When trust is unavailable, new installs and updates that require trust are refused. An unchanged,
+valid APK with a matching normal admission keeps ordinary SDK access. It cannot use approval-protected
+APIs until current approval can be checked again. An installed APK without matching admission can
+lose SDK access, but a denial does not disable the Android package or uninstall it.
+
+Retention does not override a purge or an invalid artifact. For a purge, the SDK closes access
+and attempts resource cleanup before requesting uninstall. It does not change Android's enabled
+setting or force-stop the package. The uninstall worker still checks current policy before removal.
 
 `ToolEvaluation.trustContext` reports whether trust was unavailable, the store was available
 without a bundle, or an accepted bundle was available. Only `FromBundle(version)` has a version.

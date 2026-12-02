@@ -1,34 +1,13 @@
 package com.thelightphone.sdk.server
 
-import com.thelightphone.sdk.trust.InstallationFingerprint
 import com.thelightphone.sdk.trust.LightInstallDecision
 import com.thelightphone.sdk.trust.ToolEvaluation
 
-data class OwnedToolRestriction(
-    val packageName: String,
-    val priorEnabledState: PackageEnabledSetting,
-    val ownerToken: String,
-    val installationFingerprint: InstallationFingerprint? = null,
-    val applied: Boolean = false,
-)
-
-/** Host implementations own atomic persistence, platform privileges and ownership evidence. */
-interface ToolRestrictionBackend {
-    fun ownedRestriction(packageName: String): OwnedToolRestriction?
-
+/** Host operations for SDK access and package removal. */
+interface ToolEnforcementBackend {
     fun revokeSdkAuthorization(packageName: String)
 
     fun cleanupHostResources(packageName: String)
-
-    /**
-     * Persist ownership/prior state before changing an enabled package; never adopt another owner's
-     * restriction.
-     */
-    fun disable(packageName: String)
-
-    fun restrictionStillOwned(record: OwnedToolRestriction): Boolean
-
-    fun restore(record: OwnedToolRestriction)
 
     fun purge(packageName: String): String
 
@@ -37,10 +16,9 @@ interface ToolRestrictionBackend {
 
 enum class ToolContainment {
     Allowed,
-    Disabled,
+    AccessDenied,
     PurgeRequested,
     PurgeSkipped,
-    OwnershipConflict,
     Failed,
 }
 
@@ -53,7 +31,7 @@ data class ToolEnforcementResult(
 )
 
 /** Gate changes precede potentially slow cleanup/platform operations. */
-class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
+class ToolEnforcementCoordinator(private val backend: ToolEnforcementBackend) {
     private val permitted = mutableSetOf<String>()
     @Volatile
     var initialReconciliationComplete: Boolean = false
@@ -80,45 +58,22 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
     @Synchronized
     fun reconcile(packageName: String, evaluation: ToolEvaluation): ToolEnforcementResult {
         if (evaluation.decision == LightInstallDecision.Allow) {
-            // don't grant SDK access until any restriction we own has been lifted
-            val result = restoreAccess(packageName, evaluation)
-            if (result.containment == ToolContainment.Allowed) permitted += packageName
-            else permitted -= packageName
-            return result
+            val failures = mutableListOf<String>()
+            attempt(failures, "allow SDK authorization") { backend.allowSdkAuthorization(packageName) }
+            val containment =
+                if (failures.isEmpty()) {
+                    permitted += packageName
+                    ToolContainment.Allowed
+                } else {
+                    permitted -= packageName
+                    ToolContainment.Failed
+                }
+            return ToolEnforcementResult(packageName, evaluation, containment, failures.toList())
         }
 
-        // close the SDK gate before cleanup or changes to the package
+        // close the SDK gate before cleanup or an uninstall request
         permitted -= packageName
         return restrictAccess(packageName, evaluation)
-    }
-
-    private fun restoreAccess(packageName: String, evaluation: ToolEvaluation): ToolEnforcementResult {
-        val failures = mutableListOf<String>()
-        fun result(containment: ToolContainment) =
-            ToolEnforcementResult(packageName, evaluation, containment, failures.toList())
-
-        val owned =
-            try {
-                backend.ownedRestriction(packageName)
-            } catch (error: Exception) {
-                failures += "read restriction: ${error.message ?: error.javaClass.simpleName}"
-                return result(ToolContainment.Failed)
-            }
-        if (owned != null) {
-            // don't undo a restriction if we can't prove we still own it
-            val stillOwned =
-                try {
-                    backend.restrictionStillOwned(owned)
-                } catch (_: Exception) {
-                    false
-                }
-            if (!stillOwned) return result(ToolContainment.OwnershipConflict)
-            if (!attempt(failures, "restore") { backend.restore(owned) })
-                return result(ToolContainment.Failed)
-        }
-        if (!attempt(failures, "allow SDK authorization") { backend.allowSdkAuthorization(packageName) })
-            return result(ToolContainment.Failed)
-        return result(ToolContainment.Allowed)
     }
 
     private fun restrictAccess(packageName: String, evaluation: ToolEvaluation): ToolEnforcementResult {
@@ -128,10 +83,7 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
 
         // only an effective purge can request removal; a bypass comes through as Allow
         val canRequestPurge = evaluation.decision is LightInstallDecision.Purge
-        val disableOperation = if (canRequestPurge) "disable pending purge" else "disable"
-        attempt(failures, disableOperation) { backend.disable(packageName) }
-
-        // still ask for removal if disabling failed
+        // still request removal if SDK cleanup failed
         var purgeAttemptId: String? = null
         if (canRequestPurge) {
             attempt(failures, "purge") { purgeAttemptId = backend.purge(packageName) }
@@ -140,7 +92,7 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
             when {
                 failures.isNotEmpty() -> ToolContainment.Failed
                 canRequestPurge -> ToolContainment.PurgeRequested
-                else -> ToolContainment.Disabled
+                else -> ToolContainment.AccessDenied
             }
         return ToolEnforcementResult(
             packageName,
@@ -151,12 +103,11 @@ class ToolEnforcementCoordinator(private val backend: ToolRestrictionBackend) {
         )
     }
 
-    private fun attempt(failures: MutableList<String>, operation: String, action: () -> Unit): Boolean =
+    private fun attempt(failures: MutableList<String>, operation: String, action: () -> Unit) {
         try {
             action()
-            true
         } catch (error: Exception) {
             failures += "$operation: ${error.message ?: error.javaClass.simpleName}"
-            false
         }
+    }
 }

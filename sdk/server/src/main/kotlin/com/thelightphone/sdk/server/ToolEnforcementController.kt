@@ -5,21 +5,19 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import com.thelightphone.sdk.server.LightSdkServer.queryInstalledClients
-import com.thelightphone.sdk.trust.InstallationFingerprint
+import com.thelightphone.sdk.server.installer.LightToolPurgeWorker
 import com.thelightphone.sdk.trust.ToolEvaluation
-import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 
-class ToolEnforcementController(
-    context: Context,
-    private val store: ToolRestrictionStore,
-    platform: ToolRestrictionPlatform = AndroidToolRestrictionPlatform(context),
+class ToolEnforcementController private constructor(
+    hostContext: Context,
     private val onReconciled: () -> Unit = {},
 ) : ToolEnforcement {
-    private val context = context.applicationContext
+    private val context = hostContext.applicationContext
     private val pending = AtomicBoolean(false)
     private val status = ToolEnforcementStatus()
     val snapshot = status.snapshot
@@ -29,17 +27,16 @@ class ToolEnforcementController(
     @Volatile private var lastUids: Map<String, Int> = emptyMap()
 
     private val backend =
-        JournaledToolRestrictionBackend(
-            platform,
-            store,
-            revoke = { packageName ->
+        object : ToolEnforcementBackend {
+            override fun revokeSdkAuthorization(packageName: String) {
                 val uid =
-                    this.context.packageManager
+                    context.packageManager
                         .getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
                         .uid
                 LightSdkServer.clientAuthorizations.revoke(uid)
-            },
-            cleanup = { packageName ->
+            }
+
+            override fun cleanupHostResources(packageName: String) {
                 val failures = mutableListOf<Exception>()
                 fun attempt(action: () -> Unit) {
                     try {
@@ -52,19 +49,32 @@ class ToolEnforcementController(
                 attempt {
                     runBlocking {
                         LightPushRegistry.removePackage(
-                            this@ToolEnforcementController.context,
+                            context,
                             packageName,
                         )
                     }
                 }
-                attempt { LightSdkServer.onRevokeToolResources(this.context, packageName) }
+                attempt { LightSdkServer.onRevokeToolResources(context, packageName) }
                 if (failures.isNotEmpty())
                     throw IllegalStateException("Host cleanup incomplete", failures.first()).also {
                         failures.drop(1).forEach(it::addSuppressed)
                     }
-            },
-            allow = { LightSdkServer.toolResources.allow(it) },
-        )
+            }
+
+            override fun allowSdkAuthorization(packageName: String) {
+                LightSdkServer.toolResources.allow(packageName)
+            }
+
+            override fun purge(packageName: String): String {
+                val app = context.packageManager.getApplicationInfo(packageName, 0)
+                require(
+                    packageName != context.packageName &&
+                        app.uid != context.applicationInfo.uid &&
+                        app.uid != Process.SYSTEM_UID,
+                ) { "Refusing to purge the host or a core shared UID" }
+                return LightToolPurgeWorker.enqueue(context, packageName)
+            }
+        }
     private val coordinator = ToolEnforcementCoordinator(backend)
 
     private fun registerPackageEvents() {
@@ -107,30 +117,16 @@ class ToolEnforcementController(
                                     }
                                 }
                                 .toMap()
-                    val installed = clients.map { it.packageInfo.packageName }.toMutableSet()
-                    for (record in store.records()) {
-                        try {
-                            context.packageManager.getApplicationInfo(
-                                record.packageName,
-                                PackageManager.MATCH_DISABLED_COMPONENTS,
-                            )
-                            installed += record.packageName
-                        } catch (_: PackageManager.NameNotFoundException) {
-                            store.remove(record.packageName)
-                        }
-                    }
                     val level = LightSdkServer.provideSdkSettings(context).clientFilterLevel
                     val evaluations =
-                        installed
+                        clients
+                            .map { it.packageInfo.packageName }
+                            .distinct()
                             .filter { it != context.packageName }
                             .map { it to LightSdkServer.evaluateTool(level, context, it) }
                     val results = coordinator.reconcileAll(evaluations)
                     status.complete(revision, results)
-                    for (result in
-                        results.filter {
-                            it.containment == ToolContainment.Failed ||
-                                it.containment == ToolContainment.OwnershipConflict
-                        }) {
+                    for (result in results.filter { it.containment == ToolContainment.Failed }) {
                         LightSdkServer.reportError(
                             "ToolEnforcement",
                             null,
@@ -183,29 +179,6 @@ class ToolEnforcementController(
                     "Removed package push cleanup failed",
                 )
             }
-            if (replacing) return@execute
-            try {
-                val fingerprint =
-                    try {
-                        val info = context.packageManager.getPackageInfo(packageName, 0)
-                        InstallationFingerprint(
-                            requireNotNull(info.applicationInfo).sourceDir,
-                            info.firstInstallTime,
-                            info.lastUpdateTime,
-                        )
-                    } catch (_: PackageManager.NameNotFoundException) {
-                        null
-                    }
-                val owned = store.records().singleOrNull { it.packageName == packageName }
-                if (fingerprint == null || owned?.installationFingerprint != fingerprint)
-                    store.remove(packageName)
-            } catch (error: Exception) {
-                LightSdkServer.reportError(
-                    "ToolEnforcement",
-                    error,
-                    "Restriction journal removal failed",
-                )
-            }
         }
         requestReconciliation()
     }
@@ -223,13 +196,7 @@ class ToolEnforcementController(
             }
             LightSdkServer.toolEnforcement = RequiredToolEnforcement
             return try {
-                ToolEnforcementController(
-                        context,
-                        FileToolRestrictionStore(
-                            File(context.filesDir, "trust/restrictions.bin").toPath(),
-                        ),
-                        onReconciled = onReconciled,
-                    )
+                ToolEnforcementController(context, onReconciled)
                     .also {
                         it.registerPackageEvents()
                         LightSdkServer.toolEnforcement = it
@@ -239,7 +206,7 @@ class ToolEnforcementController(
                 LightSdkServer.reportError(
                     "ToolEnforcement",
                     error,
-                    "Restriction storage unavailable; preserve apps/data",
+                    "Could not start tool enforcement",
                 )
                 null
             }

@@ -309,11 +309,23 @@ class LightToolEvaluatorTest {
     }
 
     @Test
-    fun `trust unavailable denies without using stale purge policy unless bypassed`() {
-        val result = evaluate(state = null, admission = record)
-        assertEquals(LightInstallDecision.Deny(DenyReason.TrustUnavailable), result.decision)
-        assertEquals(ToolEvaluationOutcome.PolicyDecision(result.decision), result.outcome)
-        assertFalse(result.approvedByBundle)
+    fun `trust unavailable retains a matching normal admission but not protected access`() {
+        val retained = evaluate(state = null, admission = record)
+        assertEquals(LightInstallDecision.Allow, retained.decision)
+        assertEquals(ToolEvaluationOutcome.PreviouslyAdmitted, retained.outcome)
+        assertEquals(ToolTrustContext.TrustUnavailable, retained.trustContext)
+        assertFalse(retained.mayUseApprovalProtectedApi)
+
+        val denied = LightInstallDecision.Deny(DenyReason.TrustUnavailable)
+        assertEquals(denied, evaluate(state = null).decision)
+        assertEquals(
+            denied,
+            evaluate(state = null, admission = record.copy(exception = AdmissionException.AllowAll)).decision,
+        )
+        assertEquals(
+            denied,
+            evaluate(state = null, admission = record, artifact = artifact.copy(stamp = StampResult.NotVerified)).decision,
+        )
         assertEquals(LightInstallDecision.Allow, evaluate(state = null, developer = true).decision)
         assertEquals(
             LightInstallDecision.Allow,
