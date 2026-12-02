@@ -34,7 +34,11 @@ Results are at `AllowLightApprovedApks` unless noted.
 | Signature made without the domain separator     | signature covers the separator             | `InvalidSignature`          |
 | Same JSON re-encoded as UTF-16, UTF-32, or with a BOM | only UTF-8 without a BOM is accepted | `InvalidJson`               |
 | Bundle with a newer schema                      | schema version check                       | `UnsupportedSchema`         |
-| Tampered bundle in device storage               | re-verified on boot                        | store refuses to open       |
+| Tampered or corrupt bundle in device storage    | re-verified on boot                        | discarded; packaged bundle used until the next refresh |
 | Dropping an image pin by leaving it out         | image pins stay unless revoked             | pin kept                    |
 
 In every rejected case, the stored bundle and its version floor are left untouched.
+
+A discarded record lowers the version floor to the packaged bundle's until the next accepted
+refresh. Anyone able to corrupt the record can also delete it, which has the same effect, and
+writing to LightOS's private storage already allows more than a rollback.
