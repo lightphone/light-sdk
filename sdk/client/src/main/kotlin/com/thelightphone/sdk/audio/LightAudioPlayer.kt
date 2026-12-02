@@ -211,13 +211,18 @@ class LightAudioPlayer internal constructor(
     }
 
     /**
-     * Replaces and prepares the queue, selecting [startIndex]. An empty list
-     * clears playback and ignores [startIndex].
+     * Replaces and prepares the queue, selecting [startIndex] at
+     * [startPositionMs]. A position of `0` uses the item's default position. An
+     * empty list clears playback and ignores both.
      *
      * @throws IllegalArgumentException when a non-empty queue has an invalid
-     *   [startIndex]
+     *   [startIndex] or a negative [startPositionMs]
      */
-    fun setMediaQueue(items: List<LightAudioItem>, startIndex: Int = 0) {
+    fun setMediaQueue(
+        items: List<LightAudioItem>,
+        startIndex: Int = 0,
+        startPositionMs: Long = 0L,
+    ) {
         if (items.isEmpty()) {
             commands.dispatch { player ->
                 player.clearMediaItems()
@@ -228,9 +233,11 @@ class LightAudioPlayer internal constructor(
             return
         }
         require(startIndex in items.indices) { "Start index must reference a queue item" }
+        require(startPositionMs >= 0L) { "Start position must not be negative" }
+        val startPosition = startPositionFor(startPositionMs)
         val mediaItems = items.map(LightAudioItem::toMediaItem)
         commands.dispatch { player ->
-            player.setMediaItems(mediaItems, startIndex, C.TIME_UNSET)
+            player.setMediaItems(mediaItems, startIndex, startPosition)
             _currentMediaItemIndex.value = startIndex
             player.prepare()
             updateDuration(player)
@@ -426,6 +433,10 @@ class LightAudioPlayer internal constructor(
 internal fun startPlayback(player: Player) {
     Util.handlePlayButtonAction(player)
 }
+
+/** media3's start position for [startPositionMs], where `0` keeps the item's default. */
+internal fun startPositionFor(startPositionMs: Long): Long =
+    if (startPositionMs == 0L) C.TIME_UNSET else startPositionMs
 
 internal suspend fun awaitPlayerReady(
     availability: StateFlow<LightAudioPlayerAvailability>,

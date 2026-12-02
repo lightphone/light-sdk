@@ -113,6 +113,12 @@ class LightAudioPlayerTest {
     }
 
     @Test
+    fun aZeroStartPositionKeepsTheItemsDefault() {
+        assertEquals(C.TIME_UNSET, startPositionFor(0L))
+        assertEquals(61_000L, startPositionFor(61_000L))
+    }
+
+    @Test
     fun itemIdentityFallsBackToLocationAndSurvivesRelocation() {
         val located = LightAudioItem(
             source = LightAudioSource.UrlSource("https://cdn.example.com/a.mp3?token=first"),
