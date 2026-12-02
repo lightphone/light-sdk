@@ -138,6 +138,17 @@ object LightSdkServer {
     }
 
     /**
+     * Whether a calling uid may use the SDK: every package sharing it must be an SDK client that
+     * [isAllowed] at the current filter level. No level refuses callers by itself; at
+     * [ClientFilterLevel.ExcludeAllApks] admitted tools keep access and the rest are filtered out.
+     */
+    internal fun isCallerAllowed(
+        packages: List<String>,
+        hasSdkMarker: (String) -> Boolean,
+        isAllowed: (String) -> Boolean,
+    ): Boolean = packages.isNotEmpty() && packages.all { hasSdkMarker(it) && isAllowed(it) }
+
+    /**
      * checks whether the installation of an [apkFile] in disk is permitted at [clientFilterLevel]
      *
      * also returns false when the apk file can't be parsed

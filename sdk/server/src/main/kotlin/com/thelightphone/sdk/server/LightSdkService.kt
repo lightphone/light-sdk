@@ -26,26 +26,21 @@ class LightSdkService : Service() {
     private val settings by lazy { LightSdkServer.provideSdkSettings(this) }
 
     private fun verifyCallerIsInstalledClient(callingId: Int): Boolean {
-        val packages = packageManager.getPackagesForUid(callingId) ?: return false
         val clientFilterLevel = settings.clientFilterLevel
-        if (clientFilterLevel == ClientFilterLevel.ExcludeAllApks) {
-            Log.w(
-                TAG,
-                "User has disallowed external tools, yet an application is attempting to talk to SDK server",
-            )
-            return false
-        }
-        return packages.isNotEmpty() &&
-            packages.all { packageName ->
-                val hasMarker =
-                    packageManager
-                        .queryBroadcastReceivers(
-                            Intent(LightConstants.ACTION_SDK_MARKER).setPackage(packageName),
-                            PackageManager.GET_META_DATA,
-                        )
-                        .isNotEmpty()
-                hasMarker && LightSdkServer.isPackageAllowed(clientFilterLevel, this, packageName)
-            }
+        return LightSdkServer.isCallerAllowed(
+            packageManager.getPackagesForUid(callingId)?.toList().orEmpty(),
+            hasSdkMarker = { packageName ->
+                packageManager
+                    .queryBroadcastReceivers(
+                        Intent(LightConstants.ACTION_SDK_MARKER).setPackage(packageName),
+                        PackageManager.GET_META_DATA,
+                    )
+                    .isNotEmpty()
+            },
+            isAllowed = { packageName ->
+                LightSdkServer.isPackageAllowed(clientFilterLevel, this, packageName)
+            },
+        )
     }
 
     private fun issueToken(uid: Int): String {
