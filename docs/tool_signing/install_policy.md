@@ -13,9 +13,9 @@ The stamp result must already be checked against the trust store's trusted stamp
 
 ## Filter levels
 
-| Level                    | Installs                                           |
+| Level                    | Installs and updates                               |
 |--------------------------|----------------------------------------------------|
-| `ExcludeAllApks`         | no third-party APKs                                |
+| `ExcludeAllApks`         | no third-party installs or updates                 |
 | `AllowLightApprovedApks` | Light-signed APKs approved in the trust bundle     |
 | `AllowLightSignedApks`   | any Light-signed APK                               |
 | `AllowAllApks`           | anything, without checking                         |
@@ -79,7 +79,7 @@ may not. An override still denies approval-protected APIs, such as rideshare.
 ## Installed tools, updates, and protected access
 
 An installed APK with a matching normal admission record can keep running if its build loses
-approval or the filter becomes stricter, even at `ExcludeAllApks`. The record binds the package to
+approval or the filter becomes stricter, even at `ExcludeAllApks`, and keeps its SDK access. The record binds the package to
 its exact APK hash, signer, version, and installation fingerprint. An exception alone does not earn
 a normal admission record.
 
