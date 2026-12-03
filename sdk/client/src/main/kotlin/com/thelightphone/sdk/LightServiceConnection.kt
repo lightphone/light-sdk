@@ -135,7 +135,6 @@ internal object LightServiceConnection : ServiceConnection {
 
     suspend fun awaitBinder(): IBinder = binderReady.await()
 
-    /** Holds a token afterwards, unless the server refused one; the refusal is returned. */
     fun ensureToken(): LightResult<Unit> {
         if (token != DEFAULT_TOKEN) return LightResult.Success(Unit)
         return when (val result = request(
@@ -165,7 +164,7 @@ suspend fun <TRequest, TResponse> callRemoteServiceMethod(
         LightServiceConnection.awaitBinder()
         LightServiceConnection.ensureToken()
     } ?: return@withContext LightResult.Error(LightResult.ErrorCode.Unknown, "Unable to bind to server")
-    sendWithToken(method, body, token, LightServiceConnection::request) {
+    sendRemoteMethodCallWithRetry(method, body, token, LightServiceConnection::request) {
         Log.i(TAG, "Token rejected calling remote method, re-auth + retry")
         LightServiceConnection.clearToken()
         LightServiceConnection.ensureToken()
@@ -173,10 +172,11 @@ suspend fun <TRequest, TResponse> callRemoteServiceMethod(
 }
 
 /**
- * Sends [method] with the token [token] reports. A refused token is returned as is, since a call
- * without one can only fail; a rejected token is renewed with [renewToken] and the call retried once.
+ * Sends [method] with the token [token] reports.
+ * A refused token is returned as is, since a call without one will for sure fail.
+ * A rejected token is renewed with [renewToken] and the call is retried once.
  */
-internal fun <TRequest, TResponse> sendWithToken(
+internal fun <TRequest, TResponse> sendRemoteMethodCallWithRetry(
     method: LightServiceMethod<TRequest, TResponse>,
     body: TRequest,
     token: LightResult<Unit>,
@@ -184,6 +184,7 @@ internal fun <TRequest, TResponse> sendWithToken(
     renewToken: () -> LightResult<Unit>,
 ): LightResult<TResponse> {
     token.error?.let { return it }
+
     val encoded = method.encodeRequest(body)
     var result = request(method.id, encoded)
     if (result is LightResult.Error && result.code == LightResult.ErrorCode.InvalidToken) {

@@ -5,7 +5,7 @@ import com.thelightphone.sdk.shared.LightServiceMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class SendWithTokenTest {
+class SendRemoteMethodCallWithRetryTest {
     private val method = LightServiceMethod.GetToken
     private val refused = LightResult.Error(LightResult.ErrorCode.NoPermission, "caller not verified")
     private val rejected = LightResult.Error(LightResult.ErrorCode.InvalidToken, "invalid token")
@@ -15,7 +15,7 @@ class SendWithTokenTest {
     private var renewals = 0
 
     private fun send(token: LightResult<Unit>, responses: List<LightResult<String>>, renewal: LightResult<Unit>) =
-        sendWithToken(
+        sendRemoteMethodCallWithRetry(
             method,
             Unit,
             token,
