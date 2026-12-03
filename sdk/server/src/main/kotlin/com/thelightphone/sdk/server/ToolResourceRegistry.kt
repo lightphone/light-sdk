@@ -175,8 +175,12 @@ class ToolResourceRegistry {
 class SdkClientAuthorizations {
     private val tokens = mutableMapOf<Int, String>()
 
+    /**
+     * Returns [uid]'s current token, creating one if it has none. A tool may ask for a token from
+     * several threads at once; handing all of them the same token keeps their calls valid.
+     */
     @Synchronized
-    fun issue(uid: Int): String = UUID.randomUUID().toString().also { tokens[uid] = it }
+    fun issue(uid: Int): String = tokens.getOrPut(uid) { UUID.randomUUID().toString() }
 
     @Synchronized
     fun revoke(uid: Int) {
