@@ -1,5 +1,7 @@
 package com.thelightphone.sdk.trust
 
+import java.io.IOException
+import java.nio.file.Files
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
@@ -60,16 +62,18 @@ class TrustBundleTest {
     }
 
     @Test
-    fun `image upgrade persists atomically and does not discard corrupt disk`() {
+    fun `image upgrade persists atomically and a corrupt disk record falls back to the image`() {
         // image ships bundle v42; the device last fetched v41
         val image = fixture("valid")
         val old = signed(validText().replace("\"version\": 42", "\"version\": 41"))
         val memory = Memory().apply { record = old; fail = true }
 
-        // the image is newer, so open() must persist it first;
-        // when that write fails the store refuses to open rather than serving v42 from memory
-        // and silently reverting to v41 on the next boot
-        assertEquals(TrustFailure.PersistenceFailed, failure(LightTrustStore.open(verifier(), memory, emptySet(), image)))
+        // the image is newer, so open() tries to persist it; when that write fails it still serves
+        // v42 from memory, because the next boot picks the image over v41 again
+        val reported = mutableListOf<TrustRecordIssue>()
+        val unsaved = success(LightTrustStore.open(verifier(), memory, emptySet(), image, reported::add))
+        assertEquals(42, unsaved.state().version)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.NotSaved(TrustFailure.PersistenceFailed)), reported)
 
         // the failed write left the old record intact
         assertSame(old, memory.record)
@@ -88,19 +92,37 @@ class TrustBundleTest {
         // open() selected the record already on disk, so it writes nothing
         assertEquals(writes, memory.writes)
 
-        // keep bundle v42 and drops minVersionCode to 1,
-        // re-allowing an old tool without ever looking like a rollback.
-        // open() replaces only on a higher edition, so the old bundle (minVersionCode = 7) will remain
-        memory.record = signed(validText().replace("\"minVersionCode\": 7", "\"minVersionCode\": 1"))
-        assertEquals(7, success(LightTrustStore.open(verifier(), memory, emptySet(), image)).state().bundle!!.allow.single().minVersionCode)
-        // bad file on disk was replaced
+        // Same version but different policy: the packaged bundle wins the tie.
+        memory.record = signed(validText().replace("build_01H", "build_changed"))
+        assertContains(success(LightTrustStore.open(verifier(), memory, emptySet(), image))
+            .state().bundle!!.allow.single().approvedArtifacts, ApprovedArtifact.BuildId("build_01H"))
         assertContentEquals(image.bytes, memory.record!!.bytes)
 
-        // a non-Light signature in device storage means someone swapped the file
-        // open() reports it instead of quietly falling back to the image,
-        // which would boot a tampered device looking perfectly healthy
+        // a record that doesn't verify is treated as missing: open() reports it, falls back to
+        // the image and replaces the record
         memory.record = fixture("foreign-key")
-        assertEquals(TrustFailure.InvalidSignature, failure(LightTrustStore.open(verifier(), memory, emptySet(), image)))
+        reported.clear()
+        assertEquals(42, success(LightTrustStore.open(verifier(), memory, emptySet(), image, reported::add)).state().version)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.Ignored(TrustFailure.InvalidSignature)), reported)
+        assertContentEquals(image.bytes, memory.record!!.bytes)
+    }
+
+    @Test
+    fun `an invalid image still fails to open`() {
+        val image = SignedTrustBundle(fixture("valid").bytes, fixture("foreign-key").signature)
+        assertEquals(TrustFailure.InvalidSignature, failure(LightTrustStore.open(verifier(), Memory(), emptySet(), image)))
+    }
+
+    @Test
+    fun `open does not write when the image bundle is already on disk`() {
+        val image = fixture("valid")
+        val disk = SignedTrustBundle(image.bytes, image.signature)
+        val memory = Memory().apply { record = disk; fail = true }
+
+        val store = success(LightTrustStore.open(verifier(), memory, emptySet(), image))
+        assertEquals(42L, store.state().version)
+        assertSame(disk, memory.record)
+        assertEquals(0, memory.writes)
     }
 
     private fun resource(name: String) =
@@ -212,8 +234,8 @@ class TrustBundleTest {
                 TrustFailure.InvalidSignature::class
             ),
             Triple(
-                "lower approval floor",
-                signed(validText().replace("\"version\": 42", "\"version\": 41").replace("\"minVersionCode\": 7", "\"minVersionCode\": 1")),
+                "rollback with changed approval",
+                signed(validText().replace("\"version\": 42", "\"version\": 41").replace("build_01H", "build_changed")),
                 TrustFailure.VersionNotNewer::class
             ),
             Triple(
@@ -229,7 +251,7 @@ class TrustBundleTest {
             assertEquals(expected, failure(store.accept(candidate))::class, name)
             assertSame(before, store.state(), name)
             assertEquals(1, memory.writes, name)
-            assertEquals(7, store.state().bundle!!.allow.single().minVersionCode)
+            assertContains(store.state().bundle!!.allow.single().approvedArtifacts, ApprovedArtifact.BuildId("build_01H"))
         }
     }
 
@@ -253,7 +275,7 @@ class TrustBundleTest {
         assertEquals(hashes("trusted"), store.state().trustedStampCerts)
 
         // a newer bundle that revokes nothing
-        val next = signed("""{"schemaVersion":1,"version":43,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"block":[],"trustedStampCerts":[],"revokedStampCerts":[]}""")
+        val next = signed("""{"schemaVersion":1,"version":43,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"purge":[{"toolId":"com.bad.tool","reason":"compromised"}],"trustedStampCerts":[],"revokedStampCerts":[]}""")
         success(store.accept(next))
         assertEquals(setOf(a, b, d), store.state().trustedStampCerts)
 
@@ -277,7 +299,7 @@ class TrustBundleTest {
             Case("deny wins", "\"$a\",\"$b\"", "\"$a\",\"$b\"", emptySet())
         )
         for (case in cases) {
-            val record = signed("""{"schemaVersion":1,"version":1,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"block":[],"trustedStampCerts":[${case.trust}],"revokedStampCerts":[${case.revoke}]}""")
+            val record = signed("""{"schemaVersion":1,"version":1,"issuedAt":"2026-08-25T00:00:00Z","allow":[],"purge":[],"trustedStampCerts":[${case.trust}],"revokedStampCerts":[${case.revoke}]}""")
             val store = success(LightTrustStore.open(verifier(), Memory(), setOf(a), record))
             assertEquals(case.expected, store.state().trustedStampCerts, case.name)
         }
@@ -287,9 +309,11 @@ class TrustBundleTest {
     fun `boot re-checks stored bytes and adopts the newer image and storage`() {
         val memory = Memory()
 
-        // 1. storage has somehow a bundle signed by the wrong key
+        // 1. storage has somehow a bundle signed by the wrong key: with no image, start empty
         memory.record = fixture("foreign-key")
-        assertEquals(TrustFailure.InvalidSignature, failure(LightTrustStore.open(verifier(), memory, emptySet())))
+        val reported = mutableListOf<TrustRecordIssue>()
+        assertNull(success(LightTrustStore.open(verifier(), memory, emptySet(), report = reported::add)).state().version)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.Ignored(TrustFailure.InvalidSignature)), reported)
 
         // 2. got an OTA upgrade: storage has v41, and fw image has v42.
         memory.record = signed(validText().replace("\"version\": 42", "\"version\": 41"))
@@ -297,12 +321,15 @@ class TrustBundleTest {
         assertEquals(42, upgraded.state().version)
         assertContentEquals(fixture("valid").bytes, memory.record!!.bytes)
 
-        // 3. storage can't be read
+        // 3. storage can't be read: treated as missing, so the image is used
         val broken = object : TrustPersistence {
             override fun read(): SignedTrustBundle? = error("read failed")
             override fun write(bundle: SignedTrustBundle) = Unit
         }
-        assertEquals(TrustFailure.PersistenceFailed, failure(LightTrustStore.open(verifier(), broken, emptySet())))
+        reported.clear()
+        assertNull(success(LightTrustStore.open(verifier(), broken, emptySet(), report = reported::add)).state().version)
+        assertEquals(42, success(LightTrustStore.open(verifier(), broken, emptySet(), fixture("valid"))).state().version)
+        assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.Ignored(TrustFailure.UnreadableRecord("read failed"))), reported)
 
         // 4. empty storage and firmware
         assertNull(success(LightTrustStore.open(verifier(), Memory(), emptySet())).state().version)
@@ -323,6 +350,24 @@ class TrustBundleTest {
         assertContains(store.state().trustedStampCerts, "d".repeat(64))
         assertFailsWith<UnsupportedOperationException> { (store.state().bundle!!.allow as MutableList).clear() }
         assertFailsWith<UnsupportedOperationException> { (store.state().trustedStampCerts as MutableSet).clear() }
+    }
+
+    @Test
+    fun `trust bundle requires package-only purges and no approval floor`() {
+        val valid = validText()
+        val alternatives = listOf(
+            valid.replace("\"purge\"", "\"block\""),
+            valid.replace("\"reason\":", "\"action\":\"purge\", \"reason\":"),
+            valid.replace("\"reason\":", "\"match\":{\"toolId\":\"com.bad.tool\"}, \"reason\":"),
+            valid.replace("\"reason\":", "\"signerSha256\":\"${"a".repeat(64)}\", \"reason\":"),
+            valid.replace("\"reason\":", "\"versionCode\":7, \"reason\":"),
+            valid.replace("\"reason\":", "\"apkSha256\":\"${"a".repeat(64)}\", \"reason\":"),
+            valid.replace("\"approvedArtifacts\":", "\"minVersionCode\":7, \"approvedArtifacts\":"),
+            valid.replace("\"compromised\"", "\"\""),
+        )
+        for (candidate in alternatives) {
+            assertIs<TrustFailure.InvalidField>(failure(LightTrustBundleParser.parse(candidate.encodeToByteArray())))
+        }
     }
 
     @Test
@@ -353,6 +398,66 @@ class TrustBundleTest {
     }
 
     @Test
+    fun `a corrupt record file is reported as ignored and unreadable, then replaced`() {
+        val directory = Files.createTempDirectory("trust-corrupt-test")
+        val path = directory.resolve("bundle.dat")
+        try {
+            FileTrustPersistence(path).write(fixture("valid"))
+            val bytes = Files.readAllBytes(path)
+            bytes[40] = (bytes[40].toInt() xor 1).toByte()
+            Files.write(path, bytes)
+
+            val reported = mutableListOf<TrustRecordIssue>()
+            val store = LightTrustStore.open(verifier(), FileTrustPersistence(path), emptySet(), fixture("valid"), reported::add)
+            assertEquals(42, success(store).state().version)
+            assertEquals<List<TrustRecordIssue>>(
+                listOf(TrustRecordIssue.Ignored(TrustFailure.UnreadableRecord("Corrupt trust bundle data"))),
+                reported,
+            )
+            assertContentEquals(fixture("valid").bytes, FileTrustPersistence(path).read()!!.bytes)
+        } finally {
+            Files.deleteIfExists(path)
+            Files.deleteIfExists(directory)
+        }
+    }
+
+    @Test
+    fun `a post-replacement failure keeps the live and reopened version floors aligned`() {
+        val directory = Files.createTempDirectory("trust-durability-test")
+        val path = directory.resolve("bundle.dat")
+        val disk = FileTrustPersistence(path)
+        val old = signed(validText().replace("\"version\": 42", "\"version\": 41"))
+        val next = fixture("valid")
+        try {
+            disk.write(old)
+            val persistence = object : TrustPersistence by disk {
+                override fun write(bundle: SignedTrustBundle) {
+                    disk.write(bundle)
+                    throw TrustWriteDurabilityUnknown(IOException("dir sync failed"))
+                }
+            }
+            val store = success(LightTrustStore.open(verifier(), persistence, emptySet()))
+
+            assertEquals(TrustFailure.PersistenceDurabilityUnknown(42), failure(store.accept(next)))
+
+            val reopened = success(LightTrustStore.open(verifier(), disk, emptySet()))
+            assertEquals(42L, reopened.state().version)
+            assertEquals(reopened.state(), store.state())
+            assertEquals(TrustFailure.VersionNotNewer(41, 42), failure(store.accept(old)))
+
+            disk.write(old)
+            val reported = mutableListOf<TrustRecordIssue>()
+            val opening = LightTrustStore.open(verifier(), persistence, emptySet(), next, reported::add)
+            assertEquals(42L, success(opening).state().version)
+            assertEquals<List<TrustRecordIssue>>(listOf(TrustRecordIssue.NotSaved(TrustFailure.PersistenceDurabilityUnknown(42))), reported)
+            assertEquals(reopened.state(), success(LightTrustStore.open(verifier(), disk, emptySet())).state())
+        } finally {
+            Files.deleteIfExists(path)
+            Files.deleteIfExists(directory)
+        }
+    }
+
+    @Test
     fun `malformed JSON always returns typed failure`() {
         for (text in listOf("", "{", "null", "[]", "{\"x\":1,}", "{\"x\":01}", "{\"x\":NaN}", "[".repeat(66) + "0" + "]".repeat(66))) {
             assertIs<TrustResult.Failure>(LightTrustBundleParser.parse(text.encodeToByteArray()), text)
@@ -374,8 +479,8 @@ class TrustBundleTest {
             validText().replace("\"version\": 42", "\"version\": true"),
             validText().replace("\"version\": 42", "\"version\": 1.0"),
             validText().replace("2026-08-25", "2026-02-30"),
-            validText().replace("\"purge\"", "[]"),
-            validText().replace("\"minVersionCode\"", "\"typo\""),
+            validText().replace("\"purge\"", "\"typo\""),
+            validText().replace("\"signerSha256\"", "\"typo\""),
             validText().replace("\"buildId\"", "\"unknown\""),
         )) assertIs<TrustFailure.InvalidField>(failure(LightTrustBundleParser.parse(text.encodeToByteArray())))
         assertEquals(Long.MAX_VALUE, success(LightTrustBundleParser.parse(validText().replace("\"version\": 42", "\"version\": 9223372036854775807").encodeToByteArray())).version)

@@ -9,7 +9,7 @@
     "version",
     "issuedAt",
     "allow",
-    "block",
+    "purge",
     "trustedStampCerts",
     "revokedStampCerts"
   ],
@@ -21,9 +21,9 @@
       "type": "array",
       "items": { "$ref": "#/$defs/allowEntry" }
     },
-    "block": {
+    "purge": {
       "type": "array",
-      "items": { "$ref": "#/$defs/blockEntry" }
+      "items": { "$ref": "#/$defs/purgeEntry" }
     },
     "trustedStampCerts": {
       "type": "array",
@@ -44,11 +44,10 @@
     "allowEntry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["toolId", "signerSha256", "minVersionCode", "approvedArtifacts"],
+      "required": ["toolId", "signerSha256", "approvedArtifacts"],
       "properties": {
         "toolId": { "type": "string", "minLength": 1 },
         "signerSha256": { "$ref": "#/$defs/sha256" },
-        "minVersionCode": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 },
         "approvedArtifacts": {
           "type": "array",
           "minItems": 1,
@@ -71,43 +70,12 @@
         }
       }
     },
-    "blockEntry": {
+    "purgeEntry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["match", "action", "reason"],
+      "required": ["toolId", "reason"],
       "properties": {
-        "match": {
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["signerSha256"],
-              "properties": { "signerSha256": { "$ref": "#/$defs/sha256" } }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["toolId"],
-              "properties": { "toolId": { "type": "string", "minLength": 1 } }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["toolId", "versionCode"],
-              "properties": {
-                "toolId": { "type": "string", "minLength": 1 },
-                "versionCode": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["apkSha256"],
-              "properties": { "apkSha256": { "$ref": "#/$defs/sha256" } }
-            }
-          ]
-        },
-        "action": { "enum": ["block", "purge"] },
+        "toolId": { "type": "string", "minLength": 1 },
         "reason": { "type": "string", "minLength": 1 }
       }
     }

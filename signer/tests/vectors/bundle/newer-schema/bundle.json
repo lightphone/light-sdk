@@ -9,21 +9,17 @@
           "apkSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         }
       ],
-      "minVersionCode": 7,
       "signerSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "toolId": "com.example.tool"
     }
   ],
-  "block": [
+  "issuedAt": "2026-08-25T00:00:00Z",
+  "purge": [
     {
-      "action": "purge",
-      "match": {
-        "toolId": "com.bad.tool"
-      },
-      "reason": "compromised"
+      "reason": "compromised",
+      "toolId": "com.bad.tool"
     }
   ],
-  "issuedAt": "2026-08-25T00:00:00Z",
   "revokedStampCerts": [
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

@@ -18,6 +18,11 @@ The portal input has exactly the signed document's fields except
 `schemaVersion`. Every field, including `issuedAt`, is required; unknown fields
 are errors. The builder supplies schema version 1.
 
+`purge` is an array of entries with exactly `toolId` (the Android package
+name) and `reason` (a nonempty string). Purges are permanent by package ID,
+independent of APK signer, version, and hash. The allowlist binds each tool
+to its APK signer and its currently approved artifacts.
+
 `bundle-domain-separator.txt` is the shared signature prefix definition. Its
 trailing CR/LF bytes are excluded identically in both languages, and a NUL byte
 precedes the exact JSON bytes. Git attributes enforce LF for `trust-format/**`;
@@ -48,6 +53,10 @@ revokedStampCerts`. Omitting an image pin from `trustedStampCerts` cannot remove
 it; explicitly revoking it can.
 
 ## Builder publication
+
+When supplied a trusted previous JSON with `--previous-bundle`, or when an
+existing bundle is in the output directory, the builder requires an increased
+version and refuses to drop any purged package ID from that baseline.
 
 Builds stage the JSON and sign those written bytes before replacing published
 files. Signing failure preserves the previous pair and permits retrying the

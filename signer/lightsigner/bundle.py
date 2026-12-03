@@ -17,11 +17,10 @@ REQUIRED_BUNDLE_FIELDS = {
     "version",
     "issuedAt",
     "allow",
-    "block",
+    "purge",
     "trustedStampCerts",
     "revokedStampCerts",
 }
-SHA256_FIELDS = {"signerSha256", "apkSha256"}
 
 
 def load_json(path: Path) -> Any:
@@ -34,7 +33,10 @@ def load_json(path: Path) -> Any:
         raise SignerError("invalid_json", f"could not read {path}: {error}") from error
 
 
-def build_bundle(*, portal: Path, output_dir: Path, private_key: Path, openssl: Path) -> bytes:
+def build_bundle(
+    *, portal: Path, output_dir: Path, private_key: Path, openssl: Path,
+    previous_bundle: Path | None = None,
+) -> bytes:
     source = _object(load_json(portal), "portal input")
     _exact_fields(source, REQUIRED_BUNDLE_FIELDS - {"schemaVersion"}, "portal input")
     bundle: dict[str, Any] = {
@@ -42,14 +44,18 @@ def build_bundle(*, portal: Path, output_dir: Path, private_key: Path, openssl: 
         "version": source.get("version"),
         "issuedAt": source["issuedAt"],
         "allow": source.get("allow"),
-        "block": source.get("block"),
+        "purge": source.get("purge"),
         "trustedStampCerts": source.get("trustedStampCerts"),
         "revokedStampCerts": source.get("revokedStampCerts"),
     }
     validate_bundle(bundle)
-    output_dir.mkdir(parents=True, exist_ok=True)
     bundle_path = output_dir / "bundle.json"
-    _require_newer_version(bundle["version"], bundle_path)
+    baselines = {previous_bundle} if previous_bundle is not None else set()
+    if bundle_path.exists():
+        baselines.add(bundle_path)
+    for baseline in sorted(baselines):
+        _require_policy_continuity(bundle, validate_bundle(load_json(baseline)))
+    output_dir.mkdir(parents=True, exist_ok=True)
     bundle_bytes = json.dumps(bundle, indent=2, sort_keys=True).encode("utf-8") + b"\n"
     # Prepare both files before replacing the published pair; signing failure
     # must not advance the directory's version floor.
@@ -111,14 +117,13 @@ def validate_bundle(value: Any) -> dict[str, Any]:
     tool_ids: set[str] = set()
     for index, raw_entry in enumerate(allow):
         entry = _object(raw_entry, f"allow[{index}]")
-        required = {"toolId", "signerSha256", "minVersionCode", "approvedArtifacts"}
+        required = {"toolId", "signerSha256", "approvedArtifacts"}
         _exact_fields(entry, required, f"allow[{index}]")
         tool_id = _nonempty_string(entry["toolId"], f"allow[{index}].toolId")
         if tool_id in tool_ids:
             raise SignerError("duplicate_allow_tool", f"allow contains duplicate toolId {tool_id}")
         tool_ids.add(tool_id)
         _sha256(entry["signerSha256"], f"allow[{index}].signerSha256")
-        _nonnegative_integer(entry["minVersionCode"], f"allow[{index}].minVersionCode")
         artifacts = _list(entry["approvedArtifacts"], f"allow[{index}].approvedArtifacts")
         if not artifacts:
             raise SignerError("invalid_approved_artifacts", f"allow[{index}].approvedArtifacts must not be empty")
@@ -131,31 +136,22 @@ def validate_bundle(value: Any) -> dict[str, Any]:
                 _sha256(artifact[field], f"approvedArtifacts.{field}")
             else:
                 _nonempty_string(artifact[field], f"approvedArtifacts.{field}")
-    for index, raw_entry in enumerate(_list(bundle["block"], "block")):
-        entry = _object(raw_entry, f"block[{index}]")
-        _exact_fields(entry, {"match", "action", "reason"}, f"block[{index}]")
-        match = _object(entry["match"], f"block[{index}].match")
-        if set(match) not in ({"signerSha256"}, {"toolId"}, {"toolId", "versionCode"}, {"apkSha256"}):
-            raise SignerError("invalid_block_match", "block.match must select exactly one supported match form")
-        for field, field_value in match.items():
-            if field in SHA256_FIELDS:
-                _sha256(field_value, f"block[{index}].match.{field}")
-            elif field == "versionCode":
-                _nonnegative_integer(field_value, f"block[{index}].match.versionCode")
-            else:
-                _nonempty_string(field_value, f"block[{index}].match.toolId")
-        if not isinstance(entry["action"], str) or entry["action"] not in {"block", "purge"}:
-            raise SignerError("invalid_block_action", f"block[{index}].action must be block or purge")
-        _nonempty_string(entry["reason"], f"block[{index}].reason")
+    for index, raw_entry in enumerate(_list(bundle["purge"], "purge")):
+        path = f"purge[{index}]"
+        entry = _object(raw_entry, path)
+        _exact_fields(entry, {"toolId", "reason"}, path)
+        _nonempty_string(entry["toolId"], f"{path}.toolId")
+        _nonempty_string(entry["reason"], f"{path}.reason")
     return bundle
 
 
-def _require_newer_version(version: int, bundle_path: Path) -> None:
-    if not bundle_path.exists():
-        return
-    previous = validate_bundle(load_json(bundle_path))
+def _require_policy_continuity(bundle: dict[str, Any], previous: dict[str, Any]) -> None:
+    version = bundle["version"]
     if version <= previous["version"]:
         raise SignerError("bundle_version_not_newer", f"version {version} must exceed previous version {previous['version']}")
+    missing = {entry["toolId"] for entry in previous["purge"]} - {entry["toolId"] for entry in bundle["purge"]}
+    if missing:
+        raise SignerError("missing_previous_purge", f"bundle drops purged tool IDs: {', '.join(sorted(missing))}")
 
 
 def _sign(openssl: Path, private_key: Path, payload: bytes) -> bytes:

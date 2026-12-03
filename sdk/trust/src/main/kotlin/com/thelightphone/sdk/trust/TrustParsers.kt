@@ -58,12 +58,12 @@ private fun parseJson(bytes: ByteArray): JsonElement {
 }
 
 object LightTrustStatementParser {
-    /** Parsing is structural only; callers must first verify the containing APK's stamp. */
+    /** Parses the fields without authenticating them. Verify the APK's stamp before trusting them. */
     fun parse(bytes: ByteArray): TrustResult<LightTrustStatement> = parsed {
         val root = parseJson(bytes).obj("statement")
         root.schema()
         val tool = root.field("tool").obj("tool")
-        // Extra statement fields cannot confer approval; only the bundle does that.
+        // extra fields can't grant approval; only the bundle can
         LightTrustStatement(1, LightTrustTool(tool.string("id"), tool.number("versionCode"),
             tool.string("versionName"), tool.string("gitUrl"), tool.string("gitCommit")),
             root.string("sdkGitRef"), root.string("devId"), root.hash("signerSha256"),
@@ -75,10 +75,10 @@ object LightTrustBundleParser {
     fun parse(bytes: ByteArray): TrustResult<LightTrustBundle> = parsed {
         val root = parseJson(bytes).obj("bundle")
         root.schema()
-        root.fields("schemaVersion", "version", "issuedAt", "allow", "block", "trustedStampCerts", "revokedStampCerts")
+        root.fields("schemaVersion", "version", "issuedAt", "allow", "purge", "trustedStampCerts", "revokedStampCerts")
         val approvals = root.field("allow").array("allow").map { raw ->
             val entry = raw.obj("allow")
-            entry.fields("toolId", "signerSha256", "minVersionCode", "approvedArtifacts")
+            entry.fields("toolId", "signerSha256", "approvedArtifacts")
             val artifacts = entry.field("approvedArtifacts").array("approvedArtifacts").map {
                 val artifact = it.obj("approvedArtifact")
                 when (artifact.keys) {
@@ -88,28 +88,15 @@ object LightTrustBundleParser {
                 }
             }
             if (artifacts.isEmpty()) invalid("approvedArtifacts")
-            TrustApproval(entry.string("toolId"), entry.hash("signerSha256"), entry.number("minVersionCode"), frozen(artifacts))
+            TrustApproval(entry.string("toolId"), entry.hash("signerSha256"), frozen(artifacts))
         }
         if (approvals.map { it.toolId }.distinct().size != approvals.size) invalid("duplicate allow toolId")
-        val blocks = root.field("block").array("block").map { raw ->
-            val entry = raw.obj("block")
-            entry.fields("match", "action", "reason")
-            val match = entry.field("match").obj("match")
-            val parsedMatch = when (match.keys) {
-                setOf("signerSha256") -> BlockMatch.SignerSha256(match.hash("signerSha256"))
-                setOf("toolId") -> BlockMatch.ToolId(match.string("toolId"))
-                setOf("toolId", "versionCode") -> BlockMatch.ToolVersion(match.string("toolId"), match.number("versionCode"))
-                setOf("apkSha256") -> BlockMatch.ApkSha256(match.hash("apkSha256"))
-                else -> invalid("block.match")
-            }
-            val action = when (entry.string("action")) {
-                "block" -> BlockAction.Block
-                "purge" -> BlockAction.Purge
-                else -> invalid("block.action")
-            }
-            TrustBlock(parsedMatch, action, entry.string("reason"))
+        val purges = root.field("purge").array("purge").map { raw ->
+            val entry = raw.obj("purge")
+            entry.fields("toolId", "reason")
+            TrustPurge(entry.string("toolId"), entry.string("reason"))
         }
-        LightTrustBundle(1, root.number("version"), root.timestamp(), frozen(approvals), frozen(blocks),
+        LightTrustBundle(1, root.number("version"), root.timestamp(), frozen(approvals), frozen(purges),
             root.certs("trustedStampCerts"), root.certs("revokedStampCerts"))
     }
 }

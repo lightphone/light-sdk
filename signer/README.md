@@ -65,8 +65,13 @@ under `ANDROID_SDK_ROOT` or `ANDROID_HOME`.
 The checked-in bundle vectors use keys prefixed `INSECURE-`. They are test-only
 and must never be configured as device trust anchors.
 
-`portal.json` requires `version`, `issuedAt`, `allow`, `block`,
+`portal.json` requires `version`, `issuedAt`, `allow`, `purge`,
 `trustedStampCerts`, and `revokedStampCerts`, with no extra fields.
 Do not include `schemaVersion`; the builder supplies it. Timestamps must use
 UTC `YYYY-MM-DDTHH:MM:SSZ`. See [the format contract](../trust-format/README.md)
 for numeric limits, image-pin ownership, and publication/retry behavior.
+
+For subsequent builds, pass `--previous-bundle path/to/published/bundle.json`
+if the last published JSON is not already in the output directory. Use a
+trusted copy of the published JSON. The builder checks that the new version
+is higher and that every previously purged `toolId` remains.

@@ -2,15 +2,21 @@
 
 The trust bundle is a signed JSON document Light publishes to devices. It holds:
 - `version`: increases with every published bundle.
-- `allow`: approved tools. Each entry names a `toolId`, the only APK signing certificate approved for it,
-  a `minVersionCode` floor, and the approved artifacts, by `buildId` or `apkSha256`.
-- `block`: tools to block or purge, matched by signing certificate, tool ID, tool version, or APK hash.
+- `allow`: approved tools. Each entry names a `toolId`, the only APK signing certificate approved
+  for it, and the approved artifacts, by `buildId` or `apkSha256`.
+- `purge`: permanently removed packages. Each entry is `{"toolId": "...", "reason": "..."}`.
+  `toolId` is the Android package name and `reason` is a nonempty string.
 - `trustedStampCerts` and `revokedStampCerts`: source-stamp certificates to add or remove.
 
 ## Building and signing
 
 The bundle is built with `python -m lightsigner bundle build` (see [`signer/README.md`](../../signer/README.md)).
 It is written as `bundle.json` and a detached Ed25519 signature `bundle.sig`.
+Give the CLI the last published JSON with `--previous-bundle` when signing
+into a fresh output directory. It rejects a non-increasing version or any
+candidate missing a previously purged package ID. It also checks any existing
+output bundle. The publication service must enforce this rule when the signer
+does not receive the live bundle.
 
 The signature covers a fixed domain separator, a NUL byte, and then the exact JSON bytes.
 The JSON must be UTF-8 without a BOM.
@@ -24,9 +30,18 @@ The device checks the signature before it parses anything, and refuses bundles w
 
 The stored bundle's `version` is also the version floor, so an old bundle can never be replayed to undo a change.
 A rejected bundle leaves the state and storage untouched.
+The device does not union purge lists across accepted versions; it relies on
+publication to retain the purges.
 
 On boot, the store re-verifies the stored bundle and compares it with the bundle shipped in the firmware image.
 The newer of the two wins, so a firmware update can move the bundle forward, never back.
+
+### Migration from pre-release v1
+
+The schema number stays at 1, but the parser rejects the old `block` list,
+non-package purge selectors, and `allow[].minVersionCode`. A test device with
+an old-format `files/trust/bundle.dat` needs the host's packaged-baseline
+recovery or re-enrollment; the SDK does not reinterpret that file.
 
 ## Image pins
 
