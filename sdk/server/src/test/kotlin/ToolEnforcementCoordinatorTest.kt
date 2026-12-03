@@ -37,8 +37,6 @@ class ToolEnforcementCoordinatorTest {
     fun `a denial revokes SDK access and cleans resources without removing the app`() {
         val backend = Backend()
         val coordinator = ToolEnforcementCoordinator(backend)
-        assertFalse(coordinator.permitsAccess("tool"))
-        assertFalse(coordinator.permitsAccess("new-unevaluated-package"))
         val result = coordinator.reconcileAll(listOf("tool" to denied)).single()
         assertEquals(listOf("revoke", "cleanup"), backend.events)
         assertEquals(ToolContainment.AccessDenied, result.containment)
@@ -198,11 +196,30 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
-    fun `no tool has access before the first check or after a failed one`() {
+    fun `before the first check the trust evaluation alone decides`() {
         val coordinator = ToolEnforcementCoordinator(Backend())
-        assertFalse(coordinator.permitsAccess("tool"))
-        coordinator.reconcileAll(listOf("tool" to allowed))
         assertTrue(coordinator.permitsAccess("tool"))
+        assertTrue(coordinator.permitsAccess("unknown"))
+
+        coordinator.reconcileAll(listOf("tool" to allowed))
+
+        assertTrue(coordinator.permitsAccess("tool"))
+        assertFalse(coordinator.permitsAccess("unknown"))
+    }
+
+    @Test
+    fun `a tool denied by the first check loses access when it finishes`() {
+        val coordinator = ToolEnforcementCoordinator(Backend())
+
+        coordinator.reconcileAll(listOf("tool" to denied))
+
+        assertFalse(coordinator.permitsAccess("tool"))
+    }
+
+    @Test
+    fun `no tool has access after a failed check until one succeeds`() {
+        val coordinator = ToolEnforcementCoordinator(Backend())
+        coordinator.reconcileAll(listOf("tool" to allowed))
 
         coordinator.invalidate()
 
