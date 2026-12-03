@@ -31,12 +31,12 @@ data class ToolEnforcementResult(
 
 /** Gate changes precede potentially slow cleanup/platform operations. */
 class ToolEnforcementCoordinator(private val backend: ToolEnforcementBackend) {
-    private val permitted = mutableSetOf<String>()
+    // read without the lock, so SDK calls never wait for a reconciliation in progress
+    @Volatile private var permitted: Set<String> = emptySet()
     @Volatile
     var initialReconciliationComplete: Boolean = false
         private set
 
-    @Synchronized
     fun permitsAccess(packageName: String): Boolean =
         initialReconciliationComplete && packageName in permitted
 
@@ -45,13 +45,22 @@ class ToolEnforcementCoordinator(private val backend: ToolEnforcementBackend) {
         initialReconciliationComplete = false
     }
 
+    /**
+     * Tools allowed by the previous reconciliation keep access while this one runs; a denied tool
+     * loses it before its cleanup, and tools missing from [evaluations] lose it at the end.
+     */
     @Synchronized
     fun reconcileAll(evaluations: List<Pair<String, ToolEvaluation>>): List<ToolEnforcementResult> {
-        initialReconciliationComplete = false
-        permitted.clear()
-        return evaluations
-            .map { (packageName, evaluation) -> reconcile(packageName, evaluation) }
-            .also { initialReconciliationComplete = true }
+        val results = evaluations.map { (packageName, evaluation) -> reconcile(packageName, evaluation) }
+        permitted = results.filter { it.containment == ToolContainment.Allowed }.map { it.packageName }.toSet()
+        initialReconciliationComplete = true
+        return results
+    }
+
+    /** Closes access for a removed package without waiting for the next reconciliation. */
+    @Synchronized
+    fun forget(packageName: String) {
+        permitted -= packageName
     }
 
     @Synchronized

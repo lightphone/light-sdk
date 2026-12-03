@@ -10,6 +10,7 @@ class ToolEnforcementCoordinatorTest {
         val events = mutableListOf<String>()
         var failCleanup = false
         var failAllow = false
+        var duringCleanup: (String) -> Unit = {}
 
         override fun revokeSdkAuthorization(packageName: String) {
             events += "revoke"
@@ -17,6 +18,7 @@ class ToolEnforcementCoordinatorTest {
 
         override fun cleanupHostResources(packageName: String) {
             events += "cleanup"
+            duringCleanup(packageName)
             if (failCleanup) error("active session cleanup failed")
         }
 
@@ -137,5 +139,75 @@ class ToolEnforcementCoordinatorTest {
         assertEquals(ToolContainment.Failed, result.containment)
         assertTrue(result.failures.single().contains("cleanup"))
         assertFalse(coordinator.permitsAccess("tool"))
+    }
+
+    @Test
+    fun `tools allowed by the previous check keep access while the next one runs`() {
+        val backend = Backend()
+        val coordinator = ToolEnforcementCoordinator(backend)
+        coordinator.reconcileAll(listOf("kept" to allowed))
+        val seen = mutableMapOf<String, Boolean>()
+        backend.duringCleanup = {
+            seen["kept"] = coordinator.permitsAccess("kept")
+            seen["new"] = coordinator.permitsAccess("new")
+            seen["denied"] = coordinator.permitsAccess("denied")
+        }
+
+        coordinator.reconcileAll(listOf("denied" to denied, "kept" to allowed, "new" to allowed))
+
+        assertEquals(mapOf("kept" to true, "new" to false, "denied" to false), seen)
+        assertTrue(coordinator.permitsAccess("kept"))
+        assertTrue(coordinator.permitsAccess("new"))
+        assertFalse(coordinator.permitsAccess("denied"))
+    }
+
+    @Test
+    fun `a tool denied by the next check loses access before its cleanup`() {
+        val backend = Backend()
+        val coordinator = ToolEnforcementCoordinator(backend)
+        coordinator.reconcileAll(listOf("tool" to allowed))
+        var accessDuringCleanup: Boolean? = null
+        backend.duringCleanup = { accessDuringCleanup = coordinator.permitsAccess("tool") }
+
+        coordinator.reconcileAll(listOf("tool" to denied))
+
+        assertEquals(false, accessDuringCleanup)
+        assertFalse(coordinator.permitsAccess("tool"))
+    }
+
+    @Test
+    fun `a tool missing from the next check loses access`() {
+        val coordinator = ToolEnforcementCoordinator(Backend())
+        coordinator.reconcileAll(listOf("gone" to allowed, "kept" to allowed))
+
+        coordinator.reconcileAll(listOf("kept" to allowed))
+
+        assertFalse(coordinator.permitsAccess("gone"))
+        assertTrue(coordinator.permitsAccess("kept"))
+    }
+
+    @Test
+    fun `a removed tool loses access at once`() {
+        val coordinator = ToolEnforcementCoordinator(Backend())
+        coordinator.reconcileAll(listOf("tool" to allowed, "other" to allowed))
+
+        coordinator.forget("tool")
+
+        assertFalse(coordinator.permitsAccess("tool"))
+        assertTrue(coordinator.permitsAccess("other"))
+    }
+
+    @Test
+    fun `no tool has access before the first check or after a failed one`() {
+        val coordinator = ToolEnforcementCoordinator(Backend())
+        assertFalse(coordinator.permitsAccess("tool"))
+        coordinator.reconcileAll(listOf("tool" to allowed))
+        assertTrue(coordinator.permitsAccess("tool"))
+
+        coordinator.invalidate()
+
+        assertFalse(coordinator.permitsAccess("tool"))
+        coordinator.reconcileAll(listOf("tool" to allowed))
+        assertTrue(coordinator.permitsAccess("tool"))
     }
 }

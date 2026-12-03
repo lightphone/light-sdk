@@ -92,13 +92,9 @@ class ToolEnforcementController private constructor(
         else context.registerReceiver(receiver, filter)
     }
 
-    override fun permitsAccess(packageName: String, evaluation: ToolEvaluation): Boolean {
-        val observed = snapshot.value
-        return !observed.checking &&
-            !observed.failed &&
-            coordinator.permitsAccess(packageName) &&
-            snapshot.value.revision == observed.revision
-    }
+    // the caller's evaluation already applies the current policy; this adds the containment state
+    override fun permitsAccess(packageName: String, evaluation: ToolEvaluation): Boolean =
+        coordinator.permitsAccess(packageName)
 
     override fun requestReconciliation() {
         status.request()
@@ -149,6 +145,7 @@ class ToolEnforcementController private constructor(
 
     override fun onPackageRemoved(packageName: String, replacing: Boolean) {
         executor.execute {
+            coordinator.forget(packageName)
             lastUids[packageName]?.let { uid ->
                 LightSdkServer.clientAuthorizations.revoke(uid)
                 try {
