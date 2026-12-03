@@ -136,7 +136,10 @@ internal object LightServiceConnection : ServiceConnection {
     suspend fun awaitBinder(): IBinder = binderReady.await()
 
     fun ensureToken(): LightResult<Unit> {
-        if (token != DEFAULT_TOKEN) return LightResult.Success(Unit)
+        if (token != DEFAULT_TOKEN) {
+            return LightResult.Success(Unit)
+        }
+
         return when (val result = request(
             LightServiceMethod.GetToken.id,
             LightServiceMethod.GetToken.encodeRequest(Unit)
