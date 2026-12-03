@@ -137,4 +137,31 @@ class ToolResourceRegistryTest {
         assertFalse(tokens.validate(42, next) { false })
         assertFalse(tokens.validate(42, next) { true })
     }
+
+    @Test
+    fun `a uid gets the same token until it is revoked`() {
+        val tokens = SdkClientAuthorizations()
+        val first = tokens.issue(42)
+
+        assertEquals(first, tokens.issue(42))
+        assertNotEquals(first, tokens.issue(43))
+        assertTrue(tokens.validate(42, first) { true })
+
+        tokens.revoke(42)
+
+        assertNotEquals(first, tokens.issue(42))
+    }
+
+    @Test
+    fun `concurrent token requests for one uid get the same token`() {
+        val tokens = SdkClientAuthorizations()
+        val issued = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val start = java.util.concurrent.CountDownLatch(1)
+        val threads = List(8) { Thread { start.await(); issued += tokens.issue(42) } }
+        threads.forEach(Thread::start)
+        start.countDown()
+        threads.forEach(Thread::join)
+
+        assertEquals(1, issued.size)
+    }
 }
