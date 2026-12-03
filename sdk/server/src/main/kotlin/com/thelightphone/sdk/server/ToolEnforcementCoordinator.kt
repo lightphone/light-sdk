@@ -31,18 +31,33 @@ data class ToolEnforcementResult(
 
 /** Gate changes precede potentially slow cleanup/platform operations. */
 class ToolEnforcementCoordinator(private val backend: ToolEnforcementBackend) {
+    private enum class State {
+        // no reconciliation has finished yet; nothing from this process needs cleanup
+        Starting,
+        Ready,
+        // the last reconciliation failed
+        Failed,
+    }
+
     // read without the lock, so SDK calls never wait for a reconciliation in progress
     @Volatile private var permitted: Set<String> = emptySet()
-    @Volatile
-    var initialReconciliationComplete: Boolean = false
-        private set
+    @Volatile private var state = State.Starting
 
+    /**
+     * Called after the caller's trust evaluation allowed [packageName]. Until the first
+     * reconciliation finishes, that evaluation alone decides; then the tool must also be in the
+     * last reconciliation's allowed set. After a failed reconciliation no tool has access.
+     */
     fun permitsAccess(packageName: String): Boolean =
-        initialReconciliationComplete && packageName in permitted
+        when (state) {
+            State.Starting -> true
+            State.Ready -> packageName in permitted
+            State.Failed -> false
+        }
 
     @Synchronized
     fun invalidate() {
-        initialReconciliationComplete = false
+        state = State.Failed
     }
 
     /**
@@ -53,7 +68,7 @@ class ToolEnforcementCoordinator(private val backend: ToolEnforcementBackend) {
     fun reconcileAll(evaluations: List<Pair<String, ToolEvaluation>>): List<ToolEnforcementResult> {
         val results = evaluations.map { (packageName, evaluation) -> reconcile(packageName, evaluation) }
         permitted = results.filter { it.containment == ToolContainment.Allowed }.map { it.packageName }.toSet()
-        initialReconciliationComplete = true
+        state = State.Ready
         return results
     }
 
