@@ -72,10 +72,14 @@ class ToolEnforcementCoordinator(private val backend: ToolEnforcementBackend) {
         return results
     }
 
-    /** Closes access for a removed package without waiting for the next reconciliation. */
+    /**
+     * Closes access for an uninstalled package without waiting for the next reconciliation. A
+     * package being replaced keeps its place: the reconciliation its update triggers decides for
+     * the new APK, and every SDK call evaluates the installed APK before this check.
+     */
     @Synchronized
-    fun forget(packageName: String) {
-        permitted -= packageName
+    fun forget(packageName: String, replacing: Boolean) {
+        if (!replacing) permitted -= packageName
     }
 
     @Synchronized

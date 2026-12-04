@@ -145,7 +145,7 @@ class ToolEnforcementController private constructor(
 
     override fun onPackageRemoved(packageName: String, replacing: Boolean) {
         executor.execute {
-            coordinator.forget(packageName)
+            coordinator.forget(packageName, replacing)
             lastUids[packageName]?.let { uid ->
                 LightSdkServer.clientAuthorizations.revoke(uid)
                 try {
