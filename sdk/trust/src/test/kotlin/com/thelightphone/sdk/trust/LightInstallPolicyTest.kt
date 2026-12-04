@@ -14,7 +14,6 @@ class LightInstallPolicyTest {
     private val appKey = "a".repeat(64)
     private val attackerKey = "b".repeat(64)
     private val stampCert = "c".repeat(64)
-    private val apkHash = "d".repeat(64)
     private val toolId = "com.example.tool"
     private val buildId = "build_01H"
     private val verified = StampResult.Verified(stampCert, emptyList())
@@ -38,25 +37,18 @@ class LightInstallPolicyTest {
     private fun approval(
         toolId: String = this.toolId,
         signerSha256: String = appKey,
-        artifacts: List<ApprovedArtifact> = listOf(ApprovedArtifact.BuildId(buildId)),
-    ) = TrustApproval(toolId, signerSha256, artifacts)
+        minVersionCode: Long = 7,
+    ) = TrustApproval(toolId, signerSha256, minVersionCode)
 
     private fun bundle(
         allow: List<TrustApproval> = listOf(approval()),
         purge: List<TrustPurge> = emptyList(),
     ) = LightTrustBundle(1, 42, "2026-08-25T00:00:00Z", allow, purge, setOf(stampCert), emptySet())
 
-    /**
-     * The default [apkSha256] fails the test if it is called, so every case that does not
-     * deliberately pass one also asserts the lambda stayed unevaluated. That laziness is the only
-     * reason the parameter is a lambda: as a `String` it would make every caller hash the APK, and
-     * a refactor to one would look free.
-     */
     private fun decide(
         stamp: StampResult = verified,
         statement: LightTrustStatement? = statement(),
         signerSha256: String = appKey,
-        apkSha256: () -> String = { fail("hashed the APK when nothing needed the hash") },
         manifestVersionCode: Long = 7,
         bundle: LightTrustBundle? = bundle(),
         level: ToolFilterLevel = AllowLightApprovedApks,
@@ -67,7 +59,6 @@ class LightInstallPolicyTest {
             statement,
             packageName,
             signerSha256,
-            apkSha256,
             manifestVersionCode,
             bundle,
             level,
@@ -144,11 +135,19 @@ class LightInstallPolicyTest {
             )
 
             add(
-                Case(
-                    "fresh install of a release no longer listed",
-                    Deny(DenyReason.NotApproved),
-                ) {
-                    decide(statement = statement(buildId = "retired"))
+                Case("a new build of an approved tool, never listed anywhere", Allow) {
+                    decide(statement = statement(buildId = "next"))
+                }
+            )
+
+            // `minVersionCode` is recorded but not enforced yet; enforcing it must change this case.
+            add(
+                Case("a build below the approval's minVersionCode", Allow) {
+                    decide(
+                        statement = statement(versionCode = 3),
+                        manifestVersionCode = 3,
+                        bundle = bundle(allow = listOf(approval(minVersionCode = 7))),
+                    )
                 }
             )
 
@@ -297,54 +296,6 @@ class LightInstallPolicyTest {
     }
 
     @Test
-    fun `the APK is hashed only when a rule asks for its hash, and only once`() {
-        var hashed = 0
-        val hash = {
-            hashed++
-            apkHash
-        }
-
-        // No apkSha256 anywhere: buildId settles it for free.
-        assertEquals(Allow, decide(apkSha256 = hash))
-        assertEquals(0, hashed)
-
-        // A matching buildId settles it for free even where the list puts apkSha256 first,
-        // which is what "cheapest-first" means: list order must not decide who pays.
-        val both =
-            bundle(
-                allow =
-                    listOf(
-                        approval(
-                            artifacts =
-                                listOf(
-                                    ApprovedArtifact.ApkSha256(apkHash),
-                                    ApprovedArtifact.BuildId(buildId),
-                                )
-                        )
-                    )
-            )
-        assertEquals(Allow, decide(apkSha256 = hash, bundle = both))
-        assertEquals(0, hashed)
-
-        // Two hashes to compare, but only one read of the APK.
-        val byHash =
-            listOf(ApprovedArtifact.ApkSha256("e".repeat(64)), ApprovedArtifact.ApkSha256(apkHash))
-        assertEquals(
-            Allow,
-            decide(apkSha256 = hash, bundle = bundle(allow = listOf(approval(artifacts = byHash)))),
-        )
-        assertEquals(1, hashed)
-
-        val purged =
-            bundle(
-                allow = listOf(approval(artifacts = byHash)),
-                purge = listOf(TrustPurge(toolId, "compromised")),
-            )
-        assertEquals(Purge("compromised", bundleVersion = 42), decide(apkSha256 = hash, bundle = purged))
-        assertEquals(1, hashed)
-    }
-
-    @Test
     fun `purge precedes the stamp and selects a deterministic matching reason`() {
         val purges =
             listOf(
@@ -391,8 +342,7 @@ class LightInstallPolicyTest {
                 bundle(allow = emptyList()),
                 bundle(),
                 bundle(
-                    allow =
-                        listOf(approval(artifacts = listOf(ApprovedArtifact.ApkSha256(apkHash)))),
+                    allow = listOf(approval(minVersionCode = Long.MAX_VALUE)),
                     purge = listOf(TrustPurge("com.bad.tool", "compromised")),
                 ),
             )
@@ -406,7 +356,6 @@ class LightInstallPolicyTest {
                             statement,
                             statement?.tool?.id ?: toolId,
                             signer,
-                            { apkHash },
                             version,
                             bundle,
                             level,

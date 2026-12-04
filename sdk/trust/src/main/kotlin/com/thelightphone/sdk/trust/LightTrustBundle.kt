@@ -10,10 +10,10 @@ data class LightTrustBundle(
     val revokedStampCerts: Set<String>,
 )
 
-data class TrustApproval(val toolId: String, val signerSha256: String, val approvedArtifacts: List<ApprovedArtifact>)
-sealed interface ApprovedArtifact {
-    data class BuildId(val value: String) : ApprovedArtifact
-    data class ApkSha256(val value: String) : ApprovedArtifact
-}
+/**
+ * Approves every Light-built build of [toolId] signed with [signerSha256].
+ * [minVersionCode] is the tool's first approved `versionCode`; it is not enforced yet.
+ */
+data class TrustApproval(val toolId: String, val signerSha256: String, val minVersionCode: Long)
 
 data class TrustPurge(val toolId: String, val reason: String)

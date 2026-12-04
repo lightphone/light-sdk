@@ -29,7 +29,7 @@ class SdkCallerVerificationTest {
             version = version,
             issuedAt = "2026-11-17T00:00:00Z",
             allow = approved.map {
-                TrustApproval(it, signer, listOf(ApprovedArtifact.BuildId("build-$it")))
+                TrustApproval(it, signer, 7)
             },
             purge = emptyList(),
             trustedStampCerts = setOf(stamp),

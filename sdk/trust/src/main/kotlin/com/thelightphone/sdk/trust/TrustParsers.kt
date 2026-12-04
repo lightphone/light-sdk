@@ -78,17 +78,8 @@ object LightTrustBundleParser {
         root.fields("schemaVersion", "version", "issuedAt", "allow", "purge", "trustedStampCerts", "revokedStampCerts")
         val approvals = root.field("allow").array("allow").map { raw ->
             val entry = raw.obj("allow")
-            entry.fields("toolId", "signerSha256", "approvedArtifacts")
-            val artifacts = entry.field("approvedArtifacts").array("approvedArtifacts").map {
-                val artifact = it.obj("approvedArtifact")
-                when (artifact.keys) {
-                    setOf("buildId") -> ApprovedArtifact.BuildId(artifact.string("buildId"))
-                    setOf("apkSha256") -> ApprovedArtifact.ApkSha256(artifact.hash("apkSha256"))
-                    else -> invalid("approvedArtifact")
-                }
-            }
-            if (artifacts.isEmpty()) invalid("approvedArtifacts")
-            TrustApproval(entry.string("toolId"), entry.hash("signerSha256"), frozen(artifacts))
+            entry.fields("toolId", "signerSha256", "minVersionCode")
+            TrustApproval(entry.string("toolId"), entry.hash("signerSha256"), entry.number("minVersionCode"))
         }
         if (approvals.map { it.toolId }.distinct().size != approvals.size) invalid("duplicate allow toolId")
         val purges = root.field("purge").array("purge").map { raw ->

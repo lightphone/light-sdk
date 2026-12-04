@@ -2,8 +2,10 @@
 
 The trust bundle is a signed JSON document Light publishes to devices. It holds:
 - `version`: increases with every published bundle.
-- `allow`: approved tools. Each entry names a `toolId`, the only APK signing certificate approved
-  for it, and the approved artifacts, by `buildId` or `apkSha256`.
+- `allow`: approved tools. Each entry is `{"toolId": "...", "signerSha256": "...", "minVersionCode": N}`:
+  the package name, the only APK signing certificate approved for it, and the tool's first approved
+  `versionCode`. Every Light-built build of the tool signed with that certificate is approved.
+  `minVersionCode` is not enforced yet.
 - `purge`: permanently removed packages. Each entry is `{"toolId": "...", "reason": "..."}`.
   `toolId` is the Android package name and `reason` is a nonempty string.
 - `trustedStampCerts` and `revokedStampCerts`: source-stamp certificates to add or remove.
@@ -39,7 +41,7 @@ The newer of the two wins, so a firmware update can move the bundle forward, nev
 ### Migration from pre-release v1
 
 The schema number stays at 1, but the parser rejects the old `block` list,
-non-package purge selectors, and `allow[].minVersionCode`. A test device with
+non-package purge selectors, and per-build `allow[].approvedArtifacts`. A test device with
 an old-format `files/trust/bundle.dat` needs the host's packaged-baseline
 recovery or re-enrollment; the SDK does not reinterpret that file.
 

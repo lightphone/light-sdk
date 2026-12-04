@@ -35,7 +35,7 @@ class LightToolEvaluatorTest {
             4,
             "2026-11-17T00:00:00Z",
             listOf(
-                TrustApproval("example.tool", signer, listOf(ApprovedArtifact.BuildId("build")))
+                TrustApproval("example.tool", signer, 7)
             ),
             emptyList(),
             setOf(stampCert),

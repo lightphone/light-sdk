@@ -16,7 +16,6 @@ Results are at `AllowLightApprovedApks` unless noted.
 | Transplanted statement that survives the stamp          | package or signer differs from the manifest APK  | `StatementNotForThisApk`          |
 | Repack that changed one `versionCode` but not the other | statement vs. manifest check                     | `VersionCodeMismatch`             |
 | Light-built but never approved                          | no `allow` entry                                 | `NotApproved` (`Allow` at `AllowLightSignedApks`) |
-| Fresh install of a release no longer listed             | no matching approved artifact                    | `NotApproved`                     |
 | Second signing key issued for an existing tool ID       | approval `signerSha256`                          | `SignerNotApprovedForTool`        |
 | Forged `approved` field in the statement                | approval is only read from the bundle            | no effect                         |
 | Unstamped APK claiming an approved tool ID              | stamp checked before approval                    | `NotLightBuilt`                   |
