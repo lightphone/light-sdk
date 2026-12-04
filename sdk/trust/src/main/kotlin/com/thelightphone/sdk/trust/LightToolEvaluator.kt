@@ -169,7 +169,6 @@ object LightToolEvaluator {
                 LightInstallPolicy.checkApproval(
                     verifiedStatement,
                     artifact.signerSha256,
-                    { artifact.apkSha256 },
                     state?.bundle,
                 ) == LightInstallDecision.Allow
 
@@ -232,7 +231,6 @@ object LightToolEvaluator {
                 statement = statement,
                 packageName = artifact.packageName,
                 signerSha256 = artifact.signerSha256,
-                apkSha256 = { artifact.apkSha256 },
                 manifestVersionCode = artifact.versionCode,
                 bundle = state.bundle,
                 level = level,

@@ -55,7 +55,7 @@ bundle: dict[str, object] = {
     "allow": [{
         "toolId": "com.example.tool",
         "signerSha256": A,
-        "approvedArtifacts": [{"buildId": "build_01H"}, {"apkSha256": B}],
+        "minVersionCode": 3,
     }],
     "purge": [{"toolId": "com.bad.tool", "reason": "compromised"}],
     "trustedStampCerts": [A, C],
@@ -74,7 +74,7 @@ for name, payload in {
 }.items():
     write_pair(name, payload, sign(SIGNED_PAYLOAD_PREFIX + payload, PRIVATE_KEY))
 
-edited = valid.replace(b"build_01H", b"build_02H")
+edited = valid.replace(b"com.example.tool", b"com.example.toom")
 write_pair("edited-payload", edited, valid_signature)
 write_pair("whitespace-edit", valid + b" ", valid_signature)
 write_pair("foreign-key", valid, sign(SIGNED_PAYLOAD_PREFIX + valid, FOREIGN_PRIVATE_KEY))
@@ -82,6 +82,14 @@ write_pair("no-domain-separator", valid, sign(valid, PRIVATE_KEY))
 
 newer = encode({**bundle, "schemaVersion": 2, "version": 43})
 write_pair("newer-schema", newer, sign(SIGNED_PAYLOAD_PREFIX + newer, PRIVATE_KEY))
+
+# The allow-entry shape before tools were approved by signer: correctly signed, but refused.
+legacy = encode({**bundle, "allow": [{
+    "toolId": "com.example.tool",
+    "signerSha256": A,
+    "approvedArtifacts": [{"buildId": "build_01H"}, {"apkSha256": B}],
+}]})
+write_pair("legacy-allow", legacy, sign(SIGNED_PAYLOAD_PREFIX + legacy, PRIVATE_KEY))
 
 (VECTOR_ROOT / "expected-trust-set.json").write_text(
     json.dumps({"imagePins": [A, B, D], "trusted": [C, D]}, indent=2, sort_keys=True) + "\n",

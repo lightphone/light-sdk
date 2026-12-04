@@ -32,7 +32,7 @@ data class LightTrustStatement(
      * as [DenyReason.StatementNotForThisApk].
      */
     val signerSha256: String,
-    /** Matched against a bundle approval's `ApprovedArtifact.BuildId` entries. */
+    /** The Light build that produced this APK; recorded for audit. */
     val buildId: String,
     /** ISO-8601 instant recorded at signing time; not currently checked for expiry. */
     val issuedAt: String,

@@ -42,7 +42,7 @@ enum class DenyReason {
     /** The level admits no third-party APKs at all. */
     FilteredOut,
 
-    /** No approval for this tool, or none covering this artifact. */
+    /** No approval for this tool. */
     NotApproved,
 
     /** The tool is approved, but under a different app key than this APK carries. */
@@ -70,7 +70,6 @@ object LightInstallPolicy {
         statement: LightTrustStatement?,
         packageName: String,
         signerSha256: String,
-        apkSha256: () -> String,
         manifestVersionCode: Long,
         bundle: LightTrustBundle?,
         level: ToolFilterLevel,
@@ -111,7 +110,7 @@ object LightInstallPolicy {
             ToolFilterLevel.AllowLightSignedApks -> Allow
             ToolFilterLevel.ExcludeAllApks -> Deny(DenyReason.FilteredOut)
             ToolFilterLevel.AllowLightApprovedApks ->
-                checkApproval(statement, signerSha256, apkSha256, bundle)
+                checkApproval(statement, signerSha256, bundle)
             ToolFilterLevel.AllowAllApks -> Allow
         }
     }
@@ -120,7 +119,6 @@ object LightInstallPolicy {
     internal fun checkApproval(
         statement: LightTrustStatement,
         signerSha256: String,
-        apkSha256: () -> String,
         bundle: LightTrustBundle?,
     ): LightInstallDecision {
         val approval = bundle?.allow?.firstOrNull { it.toolId == statement.tool.id }
@@ -132,19 +130,8 @@ object LightInstallPolicy {
             return Deny(DenyReason.SignerNotApprovedForTool)
         }
 
-        // `buildId` comes with the statement, so it is free to compare
-        val artifacts = approval.approvedArtifacts
-        if (artifacts.any { it is ApprovedArtifact.BuildId && it.value == statement.buildId }) {
-            return Allow
-        }
-
-        // only now is the full apk hash worth paying for
-        val hash by lazy(LazyThreadSafetyMode.NONE, apkSha256)
-        if (artifacts.any { it is ApprovedArtifact.ApkSha256 && it.value == hash }) {
-            return Allow
-        }
-
-        return Deny(DenyReason.NotApproved)
+        // `minVersionCode` is recorded in the bundle but not enforced yet
+        return Allow
     }
 
     internal fun purgeFor(bundle: LightTrustBundle?, packageName: String): Purge? =

@@ -340,7 +340,7 @@ class ToolTrustRuntimeTest {
                     version = 1,
                     issuedAt = "2026-11-17T00:00:00Z",
                     allow = listOf(
-                        TrustApproval(packageName, signer, listOf(ApprovedArtifact.BuildId("build"))),
+                        TrustApproval(packageName, signer, 7),
                     ),
                     purge = emptyList(),
                     trustedStampCerts = setOf(stamp),
@@ -391,7 +391,7 @@ class ToolTrustRuntimeTest {
             val updateApproved = withdrawn.copy(
                 version = 3,
                 allow = listOf(
-                    TrustApproval(packageName, signer, listOf(ApprovedArtifact.BuildId("next"))),
+                    TrustApproval(packageName, signer, 7),
                 ),
             )
             state = TrustState(updateApproved, setOf(stamp))

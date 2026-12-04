@@ -47,9 +47,10 @@ flowchart TD
     approval -- no --> denied(["NotApproved or SignerNotApprovedForTool"])
 ```
 
-An APK is approved when the bundle has an `allow` entry for its package name, with the same signing
-certificate and a listed artifact matching its `buildId` or APK hash. To retire a release from the
-allowlist, stop listing its artifact.
+An APK is approved when the bundle has an `allow` entry for its package name with the same signing
+certificate. The entry approves every Light-built build of the tool; there is no per-build list.
+The entry's `minVersionCode` records the tool's first approved version and is not enforced yet.
+To stop a tool's new installs and updates, remove its `allow` entry; to remove it everywhere, purge it.
 
 ## Outcomes
 
@@ -62,7 +63,7 @@ allowlist, stop listing its artifact.
 | `StatementNotForThisApk`   | the statement names a different package or signing certificate |
 | `VersionCodeMismatch`      | the statement and manifest disagree about `versionCode`        |
 | `FilteredOut`              | the level admits no third-party APKs                           |
-| `NotApproved`              | no approval for this tool, or none covering this artifact      |
+| `NotApproved`              | no approval for this tool                                      |
 | `SignerNotApprovedForTool` | the tool is approved under a different signing certificate     |
 
 `Purge(reason, bundleVersion)` refuses to install the package and tells runtime enforcement to
@@ -86,8 +87,8 @@ its exact APK hash, signer, version, and installation fingerprint. An exception 
 a normal admission record.
 
 An update is evaluated against current install policy; it cannot reuse the installed version's
-admission. Under `AllowLightApprovedApks`, the new artifact must therefore be listed in the current
-bundle. Without a matching record, an installed APK also has to meet current policy before it can
+admission. Under `AllowLightApprovedApks`, the tool must therefore still have an `allow` entry in the
+current bundle. Without a matching record, an installed APK also has to meet current policy before it can
 earn admission.
 
 When trust is unavailable, new installs and updates that require trust are refused. An unchanged,

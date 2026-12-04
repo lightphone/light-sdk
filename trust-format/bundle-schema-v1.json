@@ -44,30 +44,11 @@
     "allowEntry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["toolId", "signerSha256", "approvedArtifacts"],
+      "required": ["toolId", "signerSha256", "minVersionCode"],
       "properties": {
         "toolId": { "type": "string", "minLength": 1 },
         "signerSha256": { "$ref": "#/$defs/sha256" },
-        "approvedArtifacts": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["buildId"],
-                "properties": { "buildId": { "type": "string", "minLength": 1 } }
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["apkSha256"],
-                "properties": { "apkSha256": { "$ref": "#/$defs/sha256" } }
-              }
-            ]
-          }
-        }
+        "minVersionCode": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 }
       }
     },
     "purgeEntry": {
