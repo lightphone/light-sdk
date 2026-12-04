@@ -38,3 +38,5 @@ de.connect2x.trixnity:trixnity-client
 de.connect2x.trixnity:trixnity-client-repository-room
 de.connect2x.trixnity:trixnity-client-media-okio
 de.connect2x.trixnity:trixnity-client-cryptodriver-libolm
+de.connect2x.trixnity:trixnity-client-cryptodriver-vodozemac
+de.connect2x.trixnity:trixnity-vodozemac-binaries-android
