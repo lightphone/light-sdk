@@ -39,6 +39,4 @@ de.connect2x.trixnity:trixnity-client-repository-room
 de.connect2x.trixnity:trixnity-client-media-okio
 de.connect2x.trixnity:trixnity-client-cryptodriver-libolm
 de.connect2x.trixnity:trixnity-client-cryptodriver-vodozemac
-# The vodozemac driver binds the native library over JNI (no JNA); libvodozemac.so
-# ships in the AAR below. The builder approves native libraries by allowlisted AAR.
 de.connect2x.trixnity:trixnity-vodozemac-binaries-android
