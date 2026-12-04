@@ -1,14 +1,7 @@
 ﻿{
   "allow": [
     {
-      "approvedArtifacts": [
-        {
-          "buildId": "build_01H"
-        },
-        {
-          "apkSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-        }
-      ],
+      "minVersionCode": 3,
       "signerSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "toolId": "com.example.tool"
     }

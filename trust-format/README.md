@@ -20,8 +20,13 @@ are errors. The builder supplies schema version 1.
 
 `purge` is an array of entries with exactly `toolId` (the Android package
 name) and `reason` (a nonempty string). Purges are permanent by package ID,
-independent of APK signer, version, and hash. The allowlist binds each tool
-to its APK signer and its currently approved artifacts.
+independent of APK signer, version, and hash.
+
+`allow` is an array of entries with exactly `toolId`, `signerSha256` and
+`minVersionCode`. An entry approves every Light-built build of the tool that is
+signed with `signerSha256`; there is no per-build list. `minVersionCode` records
+the tool's first approved `versionCode`. Phones parse and keep it but don't
+enforce it yet.
 
 `bundle-domain-separator.txt` is the shared signature prefix definition. Its
 trailing CR/LF bytes are excluded identically in both languages, and a NUL byte

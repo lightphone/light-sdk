@@ -117,25 +117,14 @@ def validate_bundle(value: Any) -> dict[str, Any]:
     tool_ids: set[str] = set()
     for index, raw_entry in enumerate(allow):
         entry = _object(raw_entry, f"allow[{index}]")
-        required = {"toolId", "signerSha256", "approvedArtifacts"}
+        required = {"toolId", "signerSha256", "minVersionCode"}
         _exact_fields(entry, required, f"allow[{index}]")
         tool_id = _nonempty_string(entry["toolId"], f"allow[{index}].toolId")
         if tool_id in tool_ids:
             raise SignerError("duplicate_allow_tool", f"allow contains duplicate toolId {tool_id}")
         tool_ids.add(tool_id)
         _sha256(entry["signerSha256"], f"allow[{index}].signerSha256")
-        artifacts = _list(entry["approvedArtifacts"], f"allow[{index}].approvedArtifacts")
-        if not artifacts:
-            raise SignerError("invalid_approved_artifacts", f"allow[{index}].approvedArtifacts must not be empty")
-        for artifact_index, raw_artifact in enumerate(artifacts):
-            artifact = _object(raw_artifact, f"allow[{index}].approvedArtifacts[{artifact_index}]")
-            if set(artifact) not in ({"buildId"}, {"apkSha256"}):
-                raise SignerError("invalid_approved_artifact", "approvedArtifacts entry must contain exactly buildId or apkSha256")
-            field = next(iter(artifact))
-            if field == "apkSha256":
-                _sha256(artifact[field], f"approvedArtifacts.{field}")
-            else:
-                _nonempty_string(artifact[field], f"approvedArtifacts.{field}")
+        _nonnegative_integer(entry["minVersionCode"], f"allow[{index}].minVersionCode")
     for index, raw_entry in enumerate(_list(bundle["purge"], "purge")):
         path = f"purge[{index}]"
         entry = _object(raw_entry, path)

@@ -1,16 +1,9 @@
 {
   "allow": [
     {
-      "approvedArtifacts": [
-        {
-          "buildId": "build_02H"
-        },
-        {
-          "apkSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-        }
-      ],
+      "minVersionCode": 3,
       "signerSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "toolId": "com.example.tool"
+      "toolId": "com.example.toom"
     }
   ],
   "issuedAt": "2026-08-25T00:00:00Z",

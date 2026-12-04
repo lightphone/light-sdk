@@ -66,7 +66,7 @@ def portal(version: int = 1) -> dict[str, Any]:
         "allow": [{
             "toolId": "com.example.tool",
             "signerSha256": HASH_A,
-            "approvedArtifacts": [{"buildId": "build_01"}, {"apkSha256": HASH_B}],
+            "minVersionCode": 3,
         }],
         "purge": [{"toolId": "com.bad.tool", "reason": "compromised"}],
         "trustedStampCerts": [HASH_A],
@@ -151,7 +151,7 @@ def test_cli_preserves_purges_from_explicit_previous_bundle(
     assert result["purge"] == candidate["purge"]
 
 
-@pytest.mark.parametrize("edit", [lambda value: value + b" ", lambda value: value.replace(b"build_01", b"build_02")])
+@pytest.mark.parametrize("edit", [lambda value: value + b" ", lambda value: value.replace(b"com.example.tool", b"com.example.toom")])
 def test_verify_rejects_edited_bytes(tmp_path: Path, keypair: tuple[Path, Path], edit: Any) -> None:
     private, public = keypair
     bundle, signature = build(tmp_path, private)
@@ -207,22 +207,22 @@ def test_rejects_legacy_bundle_fields() -> None:
     value = {"schemaVersion": 1, **portal(), "block": []}
     assert_code("unknown_bundle_field", lambda: validate_bundle(value))
     del value["block"]
-    value["allow"][0]["minVersionCode"] = 1
+    value["allow"][0]["approvedArtifacts"] = [{"buildId": "build_01"}]
     assert_code("unknown_bundle_field", lambda: validate_bundle(value))
 
 
-@pytest.mark.parametrize("missing", ["toolId", "signerSha256", "approvedArtifacts"])
+@pytest.mark.parametrize("missing", ["toolId", "signerSha256", "minVersionCode"])
 def test_rejects_missing_allow_field(missing: str) -> None:
     value = {"schemaVersion": 1, **portal()}
     del value["allow"][0][missing]
     assert_code("missing_bundle_field", lambda: validate_bundle(value))
 
 
-@pytest.mark.parametrize("artifact", [{}, {"other": "x"}, {"buildId": "x", "apkSha256": HASH_A}])
-def test_rejects_invalid_approved_artifact(artifact: dict[str, Any]) -> None:
+@pytest.mark.parametrize("min_version_code", [-1, 2**63, 1.0, "3", True, None])
+def test_rejects_invalid_min_version_code(min_version_code: Any) -> None:
     value = {"schemaVersion": 1, **portal()}
-    value["allow"][0]["approvedArtifacts"] = [artifact]
-    assert_code("invalid_approved_artifact", lambda: validate_bundle(value))
+    value["allow"][0]["minVersionCode"] = min_version_code
+    assert_code("invalid_bundle_structure", lambda: validate_bundle(value))
 
 
 def test_rejects_duplicate_json_key(tmp_path: Path) -> None:
@@ -356,6 +356,15 @@ def test_checked_in_vectors() -> None:
         lambda: verify_bundle(
             bundle=root / "newer-schema" / "bundle.json",
             signature=root / "newer-schema" / "bundle.sig",
+            public_keys=[public],
+            openssl=OPENSSL,
+        ),
+    )
+    assert_code(
+        "missing_bundle_field",
+        lambda: verify_bundle(
+            bundle=root / "legacy-allow" / "bundle.json",
+            signature=root / "legacy-allow" / "bundle.sig",
             public_keys=[public],
             openssl=OPENSSL,
         ),
