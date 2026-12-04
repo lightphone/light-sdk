@@ -185,14 +185,26 @@ class ToolEnforcementCoordinatorTest {
     }
 
     @Test
-    fun `a removed tool loses access at once`() {
+    fun `an uninstalled tool loses access at once`() {
         val coordinator = ToolEnforcementCoordinator(Backend())
         coordinator.reconcileAll(listOf("tool" to allowed, "other" to allowed))
 
-        coordinator.forget("tool")
+        coordinator.forget("tool", replacing = false)
 
         assertFalse(coordinator.permitsAccess("tool"))
         assertTrue(coordinator.permitsAccess("other"))
+    }
+
+    @Test
+    fun `a tool being updated keeps access until the next reconciliation decides`() {
+        val coordinator = ToolEnforcementCoordinator(Backend())
+        coordinator.reconcileAll(listOf("tool" to allowed))
+
+        coordinator.forget("tool", replacing = true)
+        assertTrue(coordinator.permitsAccess("tool"))
+
+        coordinator.reconcileAll(listOf("tool" to denied))
+        assertFalse(coordinator.permitsAccess("tool"))
     }
 
     @Test
