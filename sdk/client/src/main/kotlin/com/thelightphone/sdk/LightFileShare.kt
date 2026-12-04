@@ -3,6 +3,7 @@ package com.thelightphone.sdk
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
+import com.thelightphone.sdk.shared.LightConstants
 import com.thelightphone.toolmanager.LightFileProvider
 import java.io.File
 import java.io.InputStream
@@ -53,7 +54,7 @@ class LightFileShare internal constructor(private val androidContext: Context) {
     }
 
     fun getUri(relativePath: String): Uri {
-        val authority = "${androidContext.packageName}.lightfileprovider"
+        val authority = "${androidContext.packageName}.${LightConstants.LIGHT_FILE_PROVIDER_AUTHORITY}"
         return "content://$authority/$relativePath".toUri()
     }
 

@@ -35,4 +35,6 @@ object LightConstants {
 
     /** Every tool's single activity, declared by the Light Gradle plugin's generated manifest. */
     const val LIGHT_ACTIVITY_CLASS = "com.thelightphone.sdk.LightActivity"
+
+    const val LIGHT_FILE_PROVIDER_AUTHORITY = "lightfileprovider"
 }
