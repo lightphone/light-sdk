@@ -42,6 +42,47 @@ enum class LightAudioPlayback {
     Detached,
 }
 
+/** Where a player is in preparing and playing its queue. */
+enum class LightPlaybackState {
+    /** Nothing is prepared: no queue was set, or playback stopped or failed. */
+    Idle,
+    /** Loading, and unable to play yet. */
+    Buffering,
+    /** Able to play, whether playing or paused. */
+    Ready,
+    /** The queue finished, or is empty. */
+    Ended,
+}
+
+internal fun playbackStateFor(state: Int): LightPlaybackState = when (state) {
+    Player.STATE_BUFFERING -> LightPlaybackState.Buffering
+    Player.STATE_READY -> LightPlaybackState.Ready
+    Player.STATE_ENDED -> LightPlaybackState.Ended
+    else -> LightPlaybackState.Idle
+}
+
+/** What a player repeats. */
+enum class LightRepeatMode {
+    /** Stop after the last item. */
+    Off,
+    /** Repeat the current item. */
+    One,
+    /** Start the queue again after the last item. */
+    All,
+}
+
+internal fun LightRepeatMode.toMedia3RepeatMode(): Int = when (this) {
+    LightRepeatMode.Off -> Player.REPEAT_MODE_OFF
+    LightRepeatMode.One -> Player.REPEAT_MODE_ONE
+    LightRepeatMode.All -> Player.REPEAT_MODE_ALL
+}
+
+internal fun repeatModeFor(mode: Int): LightRepeatMode = when (mode) {
+    Player.REPEAT_MODE_ONE -> LightRepeatMode.One
+    Player.REPEAT_MODE_ALL -> LightRepeatMode.All
+    else -> LightRepeatMode.Off
+}
+
 /** What went wrong during playback, at the granularity a tool can act on. */
 enum class LightAudioErrorKind {
     /** Network or file I/O failure. */
@@ -189,6 +230,15 @@ internal const val ITEM_USAGE_EXTRA = "com.thelightphone.sdk.audio.ITEM_USAGE"
 
 /** Whether a queue item may set this usage; the others only make sense for a whole player. */
 internal fun LightAudioUsage.isItemUsage(): Boolean = when (this) {
+    LightAudioUsage.Music, LightAudioUsage.Speech -> true
+    LightAudioUsage.Alarm, LightAudioUsage.VoiceCall -> false
+}
+
+/**
+ * Whether disconnecting headphones or Bluetooth pauses playback instead of
+ * moving it to the speaker.
+ */
+internal fun LightAudioUsage.pausesWhenHeadphonesDisconnect(): Boolean = when (this) {
     LightAudioUsage.Music, LightAudioUsage.Speech -> true
     LightAudioUsage.Alarm, LightAudioUsage.VoiceCall -> false
 }

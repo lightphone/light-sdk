@@ -1,0 +1,33 @@
+{
+  "allow": [
+    {
+      "approvedArtifacts": [
+        {
+          "buildId": "build_01H"
+        },
+        {
+          "apkSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "signerSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "toolId": "com.example.tool"
+    }
+  ],
+  "issuedAt": "2026-08-25T00:00:00Z",
+  "purge": [
+    {
+      "reason": "compromised",
+      "toolId": "com.bad.tool"
+    }
+  ],
+  "revokedStampCerts": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  ],
+  "schemaVersion": 1,
+  "trustedStampCerts": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  ],
+  "version": 42
+}

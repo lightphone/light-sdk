@@ -4,7 +4,7 @@ Tools are built and signed using Light CI infrastructure, and then verified in t
 Signing lets LightOS confirm that an APK came through Light's build pipeline and was not modified afterward.
 Android also uses the APK signing key as the app's identity, allowing updates only when they are signed by the same per-tool key.
 
-Separately, Light publishes a signed trust bundle that tells devices which tools are approved or blocked.
+Separately, Light publishes a signed trust bundle that tells devices which builds are approved and which packages are purged.
 
 ```mermaid
 flowchart LR
@@ -45,14 +45,15 @@ See [`signer/README.md`](../../signer/README.md) for commands.
 
 ## Verifying signed APKs
 
-The device verifies the APK source stamp against its trusted stamp certificates before it
-reads the statement. It then checks the statement against the APK:
+Reading the statement does not make it trustworthy. Before using it for approval, the SDK checks
+that the APK's source stamp verifies and that its certificate is trusted for this installation.
+It also checks the statement against the APK:
+- `tool.id` must match the manifest package name
 - `signerSha256` must match the APK certificate reported by Android
 - `tool.versionCode` must match the manifest
 
-The statement carries no independent signature. 
-It must never be trusted unless the containing APK's source stamp has already verified.
-It also never grants approval, that only comes from the trust bundle.
+The statement has no signature of its own and cannot grant approval. Approval comes from
+the trust bundle. Purge matches the Android package name, not the package claimed in the statement.
 
 ## Code
 
@@ -64,5 +65,5 @@ The pure-JVM verification code lives in `sdk/trust/`, with no Android dependenci
 - `LightTrustStore` keeps the newest accepted bundle and the trusted stamp certificates.
 - `LightInstallPolicy` decides whether an APK can be installed.
 
-Platform stamp verification belongs to LightOS. The `apksig`-based `ApkSigStampVerifier` is test-only.
+LightOS supplies its platform stamp verifier. The SDK emulator uses the `apksig`-based verifier.
 The byte-level bundle format is described in [`trust-format/README.md`](../../trust-format/README.md).

@@ -62,6 +62,7 @@ class BundleBuildArgs(Protocol):
     output_dir: Path
     private_key: Path
     openssl: Path | None
+    previous_bundle: Path | None
 
 
 class BundleVerifyArgs(Protocol):
@@ -135,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
                     output_dir=bundle_args.output_dir,
                     private_key=bundle_args.private_key,
                     openssl=resolve_tool("openssl", bundle_args.openssl),
+                    previous_bundle=bundle_args.previous_bundle,
                 )
             case "bundle-verify":
                 bundle_args = cast(BundleVerifyArgs, cast(object, args))
@@ -196,6 +198,9 @@ def _parser() -> argparse.ArgumentParser:
     _ = bundle_build.add_argument("--output-dir", required=True, type=Path)
     _ = bundle_build.add_argument("--private-key", required=True, type=Path)
     _ = bundle_build.add_argument("--openssl", type=Path)
+    _ = bundle_build.add_argument(
+        "--previous-bundle", type=Path, help="path to trusted, previously published bundle.json"
+    )
     bundle_verify = bundle_commands.add_parser("verify")
     bundle_verify.set_defaults(command="bundle-verify")
     _ = bundle_verify.add_argument("--bundle-json", required=True, type=Path)

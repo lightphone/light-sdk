@@ -1,29 +1,18 @@
 {
   "allow": [
     {
-      "approvedArtifacts": [
-        {
-          "buildId": "build_02H"
-        },
-        {
-          "apkSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-        }
-      ],
-      "minVersionCode": 7,
+      "minVersionCode": 3,
       "signerSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "toolId": "com.example.tool"
-    }
-  ],
-  "block": [
-    {
-      "action": "purge",
-      "match": {
-        "toolId": "com.bad.tool"
-      },
-      "reason": "compromised"
+      "toolId": "com.example.toom"
     }
   ],
   "issuedAt": "2026-08-25T00:00:00Z",
+  "purge": [
+    {
+      "reason": "compromised",
+      "toolId": "com.bad.tool"
+    }
+  ],
   "revokedStampCerts": [
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
