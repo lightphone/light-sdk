@@ -324,11 +324,12 @@ data class LightMediaMetadata(
 )
 
 /**
- * Live metadata reported by the stream itself, such as an Icecast or SHOUTcast
- * `StreamTitle`.
+ * Raw ICY fields in a live metadata update from a stream such as Icecast or
+ * SHOUTcast. A field that did not appear in the update is `null`.
  *
- * @property title raw stream title, often formatted as "Artist - Title"
- * @property url stream URL announced alongside the title, if any
+ * @property title raw `StreamTitle`, often formatted as "Artist - Title".
+ * An explicitly empty title is `""`, not `null`.
+ * @property url raw `StreamUrl` announced by the stream, if any
  */
 data class LightStreamMetadata(
     val title: String?,

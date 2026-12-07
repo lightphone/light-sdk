@@ -9,7 +9,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Metadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -96,8 +95,10 @@ class LightAudioPlayer internal constructor(
     /** Current playback failure, or `null` after successful re-preparation. */
     val error: StateFlow<LightAudioError?> = _error.asStateFlow()
     /**
-     * Live metadata reported by the current stream, such as an ICY `StreamTitle`,
-     * or `null` when the current item has reported none.
+     * Latest raw ICY title and/or URL reported by the current item, or `null` when
+     * it has reported neither. An explicitly empty title is preserved.
+     * Available for progressive HTTP streams that provide ICY metadata, in both
+     * playback modes. This does not control the system's now-playing display.
      */
     val streamMetadata: StateFlow<LightStreamMetadata?> = _streamMetadata.asStateFlow()
     /** Connection and command-acceptance lifecycle of this player. */
@@ -105,8 +106,13 @@ class LightAudioPlayer internal constructor(
 
     init {
         when (spec.playback) {
-            LightAudioPlayback.Attached ->
-                connectPlayer(buildSdkExoPlayer(context, spec.usage, spec.cache))
+            LightAudioPlayback.Attached -> {
+                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache)
+                attached.addListener(StreamMetadataListener({ attached.currentMediaItem }) {
+                    _streamMetadata.value = it
+                })
+                connectPlayer(attached)
+            }
             LightAudioPlayback.Detached -> connectDetachedPlayer(context, spec.usage)
         }
     }
@@ -124,17 +130,6 @@ class LightAudioPlayer internal constructor(
                 } else {
                     connectedPlayer.currentMediaItemIndex
                 }
-                // Detached playback gets this from session extras instead.
-                if (playback == LightAudioPlayback.Attached) {
-                    _streamMetadata.value = null
-                }
-            }
-
-            // Only fires for the attached ExoPlayer; a MediaController does not
-            // forward it.
-            @OptIn(UnstableApi::class)
-            override fun onMetadata(metadata: Metadata) {
-                metadata.toLightStreamMetadata()?.let { _streamMetadata.value = it }
             }
 
             // Editing the queue can move the current item without transitioning to
@@ -210,7 +205,7 @@ class LightAudioPlayer internal constructor(
             .setConnectionHints(detachedConnectionHints(usage))
             .setListener(object : MediaController.Listener {
                 override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
-                    _streamMetadata.value = extras.toLightStreamMetadata()
+                    if (!released) _streamMetadata.value = extras.toLightStreamMetadata()
                 }
             })
             .buildAsync()

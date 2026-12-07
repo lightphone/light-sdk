@@ -4,7 +4,10 @@ package com.thelightphone.sdk.audio
 
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.metadata.icy.IcyInfo
 
@@ -19,11 +22,62 @@ internal fun Metadata.toLightStreamMetadata(): LightStreamMetadata? {
     return null
 }
 
-// Detached playback forwards stream metadata to controllers as session extras,
-// since media3 does not pass onMetadata through a MediaController.
-internal fun LightStreamMetadata.toSessionExtras(): Bundle = Bundle().apply {
-    putString(EXTRA_STREAM_TITLE, title)
-    putString(EXTRA_STREAM_URL, url)
+/** Tracks the current ExoPlayer item, not a controller's view of its queue. */
+internal class StreamMetadataListener(
+    private val currentMediaItem: () -> MediaItem?,
+    private val onChanged: (LightStreamMetadata?) -> Unit,
+) : Player.Listener {
+    private var item: MediaItem? = null
+    var value: LightStreamMetadata? = null
+        private set
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        item = mediaItem
+        update(null)
+    }
+
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        // Media3 can replace the current item in place without a transition.
+        // ExoPlayer retains the MediaItem instance when it only moves the item.
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) syncCurrentItem()
+    }
+
+    override fun onMetadata(metadata: Metadata) {
+        syncCurrentItem()
+        if (item != null) metadata.toLightStreamMetadata()?.let(::update)
+    }
+
+    private fun syncCurrentItem() {
+        val current = currentMediaItem()
+        if (item === current) return
+        item = current
+        update(null)
+    }
+
+    private fun update(next: LightStreamMetadata?) {
+        if (value == next) return
+        value = next
+        onChanged(next)
+    }
+}
+
+// MediaController doesn't relay onMetadata. Use the same snapshot for initial
+// detached connection and later updates, alongside the platform usage key.
+internal fun audioSessionExtras(
+    usage: LightAudioUsage,
+    metadata: LightStreamMetadata?,
+): Bundle = Bundle().apply {
+    writeAudioSessionExtras(usage, metadata, ::putString)
+}
+
+internal fun writeAudioSessionExtras(
+    usage: LightAudioUsage,
+    metadata: LightStreamMetadata?,
+    put: (String, String) -> Unit,
+) {
+    usage.sessionUsageValue()?.let { put(SESSION_USAGE_EXTRA, it) }
+    metadata?.title?.let { put(EXTRA_STREAM_TITLE, it) }
+    metadata?.url?.let { put(EXTRA_STREAM_URL, it) }
 }
 
 internal fun Bundle.toLightStreamMetadata(): LightStreamMetadata? {
