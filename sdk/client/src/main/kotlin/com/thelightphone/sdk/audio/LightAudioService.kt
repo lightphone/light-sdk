@@ -28,10 +28,12 @@ import androidx.media3.session.MediaSessionService
 internal class LightAudioService : MediaSessionService() {
 
     private lateinit var player: ExoPlayer
+    private lateinit var nowPlaying: NowPlayingPlayer
     private lateinit var session: MediaSession
     private lateinit var usage: LightAudioUsage
     private val streamMetadata = StreamMetadataListener({ player.currentMediaItem }) {
         publishSessionExtras()
+        nowPlaying.onStreamMetadata(it)
     }
     private val idleHandler = Handler(Looper.getMainLooper())
     private val idleStop = Runnable { stopSelf() }
@@ -54,7 +56,8 @@ internal class LightAudioService : MediaSessionService() {
         }
         detachedSessionState.adoptSpec(spec)
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        val sessionBuilder = MediaSession.Builder(this, player)
+        nowPlaying = NowPlayingPlayer(player)
+        val sessionBuilder = MediaSession.Builder(this, nowPlaying)
             .setId(packageName)
             .setCallback(SessionCallback())
         if (launchIntent != null) {
@@ -94,7 +97,7 @@ internal class LightAudioService : MediaSessionService() {
         detachedSessionState.clearSession()
         player.removeListener(streamMetadata)
         session.release()
-        player.release()
+        nowPlaying.release()
         super.onDestroy()
     }
 

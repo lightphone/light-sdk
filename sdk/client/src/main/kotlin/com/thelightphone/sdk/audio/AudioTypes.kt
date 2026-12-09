@@ -346,6 +346,15 @@ sealed interface LightAudioSource {
     data class UrlSource(val url: String) : LightAudioSource
 }
 
+/** How a detached item uses live metadata in the system's now-playing display. */
+enum class LightStreamDisplay {
+    /** Use the item's authored title and artist. */
+    Off,
+
+    /** Use the whole nonblank ICY title with no artist; a blank restores the fallback. */
+    IcyTitle,
+}
+
 /**
  * One player queue entry.
  *
@@ -360,12 +369,15 @@ sealed interface LightAudioSource {
  *   [LightAudioUsage.Speech]) and the usage LightOS reads. Only
  *   [LightAudioUsage.Music] and [LightAudioUsage.Speech]; others are ignored
  *   with a warning. Null follows the player.
+ * @property streamDisplay optional live title for the detached session's
+ *   now-playing display. Ignored for attached playback.
  */
 data class LightAudioItem(
     val source: LightAudioSource,
     val metadata: LightMediaMetadata,
     val id: String? = null,
     val usage: LightAudioUsage? = null,
+    val streamDisplay: LightStreamDisplay = LightStreamDisplay.Off,
 )
 
 internal const val DEFAULT_SAMPLE_RATE = 48_000

@@ -2,6 +2,7 @@ package com.thelightphone.audiodemo
 
 import android.media.MediaMetadataRetriever
 import com.thelightphone.sdk.audio.LightAudioUsage
+import com.thelightphone.sdk.audio.LightStreamDisplay
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -16,6 +17,7 @@ data class AudioClip(
         val durationMs: Long,
         val formatLabel: String,
         val id: String? = null,
+        val streamDisplay: LightStreamDisplay = LightStreamDisplay.Off,
 )
 
 sealed interface AudioClipSource {
@@ -80,6 +82,7 @@ object SampleAudioCatalog {
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "somafm-groove-salad",
+                            streamDisplay = LightStreamDisplay.IcyTitle,
                     ),
                     AudioClip(
                             source = AudioClipSource.UrlSource(SHAKA_DASH_URL),

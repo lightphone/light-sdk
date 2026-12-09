@@ -567,7 +567,7 @@ internal fun LightAudioItem.toMediaItem(): MediaItem {
         .setUri(Uri.parse(source.uriString()))
         .setMediaId(stableId())
         .setCustomCacheKey(stableId())
-        .setMediaMetadata(metadata.toMedia3Metadata(itemUsage))
+        .setMediaMetadata(metadata.toMedia3Metadata(itemUsage, streamDisplay))
         .build()
 }
 
@@ -584,13 +584,20 @@ internal fun LightAudioSource.uriString(): String = when (this) {
     is LightAudioSource.UrlSource -> url
 }
 
-private fun LightMediaMetadata.toMedia3Metadata(usage: LightAudioUsage?): MediaMetadata {
+private fun LightMediaMetadata.toMedia3Metadata(
+    usage: LightAudioUsage?,
+    streamDisplay: LightStreamDisplay,
+): MediaMetadata {
+    val extras = if (usage == null && streamDisplay == LightStreamDisplay.Off) null else Bundle().apply {
+        usage?.let { putString(ITEM_USAGE_EXTRA, it.name) }
+        if (streamDisplay == LightStreamDisplay.IcyTitle) putBoolean(ITEM_ICY_TITLE_EXTRA, true)
+    }
     return MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(artist)
         .setAlbumTitle(album)
         .setDurationMs(durationMs)
-        .setExtras(usage?.let { Bundle().apply { putString(ITEM_USAGE_EXTRA, it.name) } })
+        .setExtras(extras)
         .build()
 }
 

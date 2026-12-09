@@ -360,6 +360,7 @@ internal fun AudioClip.toLightAudioItem() =
                 metadata = toLightMediaMetadata(),
                 id = id,
                 usage = usage,
+                streamDisplay = streamDisplay,
         )
 
 private fun AudioClip.toLightMediaMetadata() =
