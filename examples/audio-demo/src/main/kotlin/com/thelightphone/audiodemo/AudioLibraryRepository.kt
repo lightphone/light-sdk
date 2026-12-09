@@ -18,6 +18,7 @@ data class AudioClip(
         val formatLabel: String,
         val id: String? = null,
         val streamDisplay: LightStreamDisplay = LightStreamDisplay.Off,
+        val artist: String = kind.name,
 )
 
 sealed interface AudioClipSource {
@@ -76,13 +77,14 @@ object SampleAudioCatalog {
                                     AudioClipSource.UrlSource(
                                             "https://ice6.somafm.com/groovesalad-128-mp3",
                                     ),
-                            displayName = "SomaFM Groove Salad",
+                            displayName = "Groove Salad",
                             usage = LightAudioUsage.Music,
                             kind = AudioContentKind.Music,
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "somafm-groove-salad",
                             streamDisplay = LightStreamDisplay.IcyTitle,
+                            artist = "SomaFM",
                     ),
                     AudioClip(
                             source = AudioClipSource.UrlSource(SHAKA_DASH_URL),

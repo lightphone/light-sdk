@@ -351,7 +351,7 @@ enum class LightStreamDisplay {
     /** Use the item's authored title and artist. */
     Off,
 
-    /** Use the whole nonblank ICY title with no artist; a blank restores the fallback. */
+    /** Use the whole nonblank ICY title, keeping the item's artist. A blank restores the title. */
     IcyTitle,
 }
 

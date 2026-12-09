@@ -19,8 +19,11 @@ local edits.
 
 - Attached: confirm raw title and URL updates reach `streamMetadata` without a
   media session.
-- Detached: check fallback → whole first title → whole second title → fallback.
-  Release the handle while it plays and confirm the third title still appears.
+- Detached: play **Groove Salad** and return to the SDK emulator's lock screen
+  with **Audio Details** enabled. Check the title goes from **Groove Salad** →
+  **Artist - First** → **Artist - Second** → **Groove Salad**, with **SomaFM**
+  above it throughout. Release the handle while audio plays and confirm the
+  third title still appears.
   A duplicate, a URL-only update, and an empty block should not change the
   lock-screen text. Reconnecting the handle or publishing titles should not add
   a playback request to the server log.

@@ -8,6 +8,7 @@ import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.audio.LightMediaMetadata
 import com.thelightphone.sdk.audio.NO_MEDIA_ITEM
 import com.thelightphone.sdk.audio.LightQueueItem
+import com.thelightphone.sdk.audio.LightStreamDisplay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
@@ -73,6 +74,14 @@ class PlayerScreenTest {
         val audrey = SampleAudioCatalog.clips.first { it.id == "audrey-tang-interview" }
 
         assertEquals(LightAudioUsage.Speech, audrey.toLightAudioItem().usage)
+    }
+
+    @Test
+    fun radioSampleOptsInWithStationTitleAndArtist() {
+        val station = SampleAudioCatalog.clips.single { it.id == "somafm-groove-salad" }.toLightAudioItem()
+
+        assertEquals(LightStreamDisplay.IcyTitle, station.streamDisplay)
+        assertEquals(LightMediaMetadata(title = "Groove Salad", artist = "SomaFM"), station.metadata)
     }
 
     @Test

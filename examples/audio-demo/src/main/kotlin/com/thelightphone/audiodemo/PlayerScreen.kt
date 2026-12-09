@@ -366,7 +366,7 @@ internal fun AudioClip.toLightAudioItem() =
 private fun AudioClip.toLightMediaMetadata() =
         LightMediaMetadata(
                 title = displayName,
-                artist = kind.name,
+                artist = artist,
                 durationMs = durationMs.takeIf { it > 0L },
         )
 

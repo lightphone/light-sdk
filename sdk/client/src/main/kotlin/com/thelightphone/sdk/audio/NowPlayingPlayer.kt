@@ -39,7 +39,7 @@ internal class NowPlayingPlayer(player: Player) : ForwardingSimpleBasePlayer(pla
 
         val liveTitle = icyTitle.title.takeIf { streamItem === item }
         val title = liveTitle ?: item.mediaMetadata.title
-        val artist = if (liveTitle == null) item.mediaMetadata.artist else null
+        val artist = item.mediaMetadata.artist
         val base = state.currentMetadata
         if (base.title == title && base.artist == artist) return state
 
