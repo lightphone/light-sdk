@@ -2,7 +2,6 @@ package com.thelightphone.audiodemo
 
 import android.media.MediaMetadataRetriever
 import com.thelightphone.sdk.audio.LightAudioUsage
-import com.thelightphone.sdk.audio.LightStreamDisplay
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -17,7 +16,6 @@ data class AudioClip(
         val durationMs: Long,
         val formatLabel: String,
         val id: String? = null,
-        val streamDisplay: LightStreamDisplay = LightStreamDisplay.Off,
         val artist: String = kind.name,
 )
 
@@ -83,7 +81,6 @@ object SampleAudioCatalog {
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "somafm-groove-salad",
-                            streamDisplay = LightStreamDisplay.IcyTitle,
                             artist = "SomaFM",
                     ),
                     AudioClip(
@@ -94,7 +91,6 @@ object SampleAudioCatalog {
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "resonance-fm",
-                            streamDisplay = LightStreamDisplay.IcyTitle,
                             artist = "Resonance FM",
                     ),
                     AudioClip(
@@ -105,7 +101,6 @@ object SampleAudioCatalog {
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "wfuv-on-air",
-                            streamDisplay = LightStreamDisplay.IcyTitle,
                             artist = "WFUV",
                     ),
                     AudioClip(

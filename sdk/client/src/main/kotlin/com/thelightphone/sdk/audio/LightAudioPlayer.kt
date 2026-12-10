@@ -107,10 +107,9 @@ class LightAudioPlayer internal constructor(
     init {
         when (spec.playback) {
             LightAudioPlayback.Attached -> {
-                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache)
-                attached.addListener(StreamMetadataListener({ attached.currentMediaItem }) {
+                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache) {
                     _streamMetadata.value = it
-                })
+                }
                 connectPlayer(attached)
             }
             LightAudioPlayback.Detached -> connectDetachedPlayer(context, spec.usage)
@@ -567,7 +566,7 @@ internal fun LightAudioItem.toMediaItem(): MediaItem {
         .setUri(Uri.parse(source.uriString()))
         .setMediaId(stableId())
         .setCustomCacheKey(stableId())
-        .setMediaMetadata(metadata.toMedia3Metadata(itemUsage, streamDisplay))
+        .setMediaMetadata(metadata.toMedia3Metadata(itemUsage))
         .build()
 }
 
@@ -584,26 +583,13 @@ internal fun LightAudioSource.uriString(): String = when (this) {
     is LightAudioSource.UrlSource -> url
 }
 
-private fun LightMediaMetadata.toMedia3Metadata(
-    usage: LightAudioUsage?,
-    streamDisplay: LightStreamDisplay,
-): MediaMetadata {
-    val extras = if (usage == null && streamDisplay == LightStreamDisplay.Off) {
-        null
-    } else {
-        Bundle().apply {
-            usage?.let { putString(ITEM_USAGE_EXTRA, it.name) }
-            if (streamDisplay == LightStreamDisplay.IcyTitle) {
-                putBoolean(ITEM_ICY_TITLE_EXTRA, true)
-            }
-        }
-    }
+private fun LightMediaMetadata.toMedia3Metadata(usage: LightAudioUsage?): MediaMetadata {
     return MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(artist)
         .setAlbumTitle(album)
         .setDurationMs(durationMs)
-        .setExtras(extras)
+        .setExtras(usage?.let { Bundle().apply { putString(ITEM_USAGE_EXTRA, it.name) } })
         .build()
 }
 

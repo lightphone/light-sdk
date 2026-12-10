@@ -1,7 +1,9 @@
 package com.thelightphone.sdk.audio
 
 import android.content.Context
+import android.os.Handler
 import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -16,6 +18,7 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,14 +31,20 @@ import java.util.concurrent.ConcurrentHashMap
  * [usage] applies to items without their own [LightAudioItem.usage]. The
  * player re-applies audio attributes as the current item's usage changes and
  * reports each change to [onUsageChanged].
+ *
+ * [streamDisplay] controls the metadata reported by the returned player without
+ * changing the source or the queue. [onStreamMetadata] always receives raw ICY
+ * snapshots independently of that setting.
  */
 @OptIn(UnstableApi::class)
 internal fun buildSdkExoPlayer(
     context: Context,
     usage: LightAudioUsage,
     cache: LightMediaCache?,
+    streamDisplay: LightStreamDisplay = LightStreamDisplay.Off,
     onUsageChanged: (LightAudioUsage) -> Unit = {},
-): ExoPlayer {
+    onStreamMetadata: (LightStreamMetadata?) -> Unit,
+): Player {
     val builder = ExoPlayer.Builder(context)
         .setHandleAudioBecomingNoisy(usage.pausesWhenHeadphonesDisconnect())
     if (cache != null) {
@@ -48,9 +57,57 @@ internal fun buildSdkExoPlayer(
         )
     }
     builder.setSeekBackIncrementMs(SEEK_INCREMENT_MS).setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
-    return builder.build().apply {
+    val player = builder.build().apply {
         setAudioAttributes(usage.toMedia3AudioAttributes(), true)
         addListener(ItemUsageFollower(this, usage, onUsageChanged))
+    }
+    val icyTitlePlayer = when (streamDisplay) {
+        LightStreamDisplay.Off -> null
+        LightStreamDisplay.IcyTitle -> IcyTitlePlayer(player)
+    }
+    player.addListener(StreamMetadataListener({ player.currentMediaItem }) { metadata ->
+        onStreamMetadata(metadata)
+        icyTitlePlayer?.onStreamMetadata(metadata)
+    })
+    return icyTitlePlayer ?: player
+}
+
+/** Updates the metadata exposed to MediaSession without mutating the playing MediaItem. */
+@OptIn(UnstableApi::class)
+private class IcyTitlePlayer(player: ExoPlayer) : ForwardingSimpleBasePlayer(player) {
+    private val handler = Handler(player.applicationLooper)
+    private var trackedItem: MediaItem? = null
+    private val icyTitle = IcyTitleDisplay(
+        postDelayed = { action, delay -> handler.postDelayed(action, delay) },
+        removeCallbacks = handler::removeCallbacks,
+        onChanged = ::invalidateState,
+    )
+
+    fun onStreamMetadata(metadata: LightStreamMetadata?) {
+        val current = player.currentMediaItem
+        // null snapshot means the listener reset for an item change.
+        if (current !== trackedItem || metadata == null) {
+            trackedItem = current
+            icyTitle.clear()
+        }
+        if (current != null) icyTitle.onTitle(metadata?.title)
+    }
+
+    override fun getState(): State {
+        val state = super.getState()
+        val item = player.currentMediaItem ?: return state
+        val title = icyTitle.title.takeIf { trackedItem === item } ?: return state
+        val artist = item.mediaMetadata.artist
+        val base = state.currentMetadata
+        if (base.title == title && base.artist == artist) return state
+
+        val projected = base.buildUpon().setTitle(title).setArtist(artist).build()
+        return state.buildUpon().setPlaylist(state.timeline, state.currentTracks, projected).build()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        handler.removeCallbacksAndMessages(null)
+        return super.handleRelease()
     }
 }
 

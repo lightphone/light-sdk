@@ -27,14 +27,10 @@ import androidx.media3.session.MediaSessionService
 @OptIn(UnstableApi::class)
 internal class LightAudioService : MediaSessionService() {
 
-    private lateinit var player: ExoPlayer
-    private lateinit var sessionPlayer: SessionMetadataOverlayPlayer
+    private lateinit var player: Player
     private lateinit var session: MediaSession
     private lateinit var usage: LightAudioUsage
-    private val streamMetadata = StreamMetadataListener({ player.currentMediaItem }) {
-        publishSessionExtras()
-        sessionPlayer.onStreamMetadata(it)
-    }
+    private var streamMetadata: LightStreamMetadata? = null
     private val idleHandler = Handler(Looper.getMainLooper())
     private val idleStop = Runnable { stopSelf() }
 
@@ -46,18 +42,26 @@ internal class LightAudioService : MediaSessionService() {
         // Whatever the starting handle staged. Empty if the system revived the service.
         val spec = detachedSessionState.stagedSpec()
         usage = spec.usage
-        player = buildSdkExoPlayer(this, spec.usage, spec.cache, ::applyUsage).apply {
+        player = buildSdkExoPlayer(
+            context = this,
+            usage = spec.usage,
+            cache = spec.cache,
+            streamDisplay = spec.streamDisplay,
+            onUsageChanged = ::applyUsage,
+            onStreamMetadata = {
+                streamMetadata = it
+                publishSessionExtras()
+            },
+        ).apply {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     refreshIdleStop()
                 }
             })
-            addListener(streamMetadata)
         }
         detachedSessionState.adoptSpec(spec)
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        sessionPlayer = SessionMetadataOverlayPlayer(player)
-        val sessionBuilder = MediaSession.Builder(this, sessionPlayer)
+        val sessionBuilder = MediaSession.Builder(this, player)
             .setId(packageName)
             .setCallback(SessionCallback())
         if (launchIntent != null) {
@@ -95,9 +99,8 @@ internal class LightAudioService : MediaSessionService() {
         idleHandler.removeCallbacks(idleStop)
         detachedSessionState.setHandleChangedListener(null)
         detachedSessionState.clearSession()
-        player.removeListener(streamMetadata)
         session.release()
-        sessionPlayer.release()
+        player.release()
         super.onDestroy()
     }
 
@@ -157,7 +160,7 @@ internal class LightAudioService : MediaSessionService() {
 
     private fun publishSessionExtras() {
         // Media3 replaces the whole bundle. Always publish both current fields.
-        session.setSessionExtras(audioSessionExtras(usage, streamMetadata.value))
+        if (::session.isInitialized) session.setSessionExtras(audioSessionExtras(usage, streamMetadata))
     }
 
     private fun refreshIdleStop() {

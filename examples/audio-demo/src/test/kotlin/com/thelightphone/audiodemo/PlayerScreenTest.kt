@@ -77,29 +77,32 @@ class PlayerScreenTest {
     }
 
     @Test
-    fun radioSampleOptsInWithStationTitleAndArtist() {
+    fun detachedDemoEnablesIcyDisplayOnThePlayer() {
+        assertEquals(LightStreamDisplay.IcyTitle, playerSpec(LightAudioPlayback.Detached).streamDisplay)
+        assertEquals(LightStreamDisplay.Off, playerSpec(LightAudioPlayback.Attached).streamDisplay)
+    }
+
+    @Test
+    fun grooveSaladKeepsStationTitleAndArtist() {
         val station = SampleAudioCatalog.clips.single { it.id == "somafm-groove-salad" }.toLightAudioItem()
 
-        assertEquals(LightStreamDisplay.IcyTitle, station.streamDisplay)
         assertEquals(LightMediaMetadata(title = "Groove Salad", artist = "SomaFM"), station.metadata)
     }
 
     @Test
-    fun wfuvOptsInWithStationTitleAndArtist() {
+    fun wfuvKeepsStationTitleAndArtist() {
         val station = SampleAudioCatalog.clips.single { it.id == "wfuv-on-air" }.toLightAudioItem()
 
         assertEquals(LightAudioSource.UrlSource("https://onair.wfuv.org/onair-hi"), station.source)
         assertEquals(LightAudioUsage.Music, station.usage)
-        assertEquals(LightStreamDisplay.IcyTitle, station.streamDisplay)
         assertEquals(LightMediaMetadata(title = "WFUV 90.7 FM", artist = "WFUV"), station.metadata)
     }
 
     @Test
-    fun resonanceOptsInWithStationTitleAndArtist() {
+    fun resonanceKeepsStationTitleAndArtist() {
         val station = SampleAudioCatalog.clips.single { it.id == "resonance-fm" }.toLightAudioItem()
 
         assertEquals(LightAudioSource.UrlSource("https://stream.resonance.fm/resonance"), station.source)
-        assertEquals(LightStreamDisplay.IcyTitle, station.streamDisplay)
         assertEquals(
             LightMediaMetadata(title = "Resonance 104.4 FM", artist = "Resonance FM"),
             station.metadata,
