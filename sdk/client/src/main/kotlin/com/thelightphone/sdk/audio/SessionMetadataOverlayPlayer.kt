@@ -12,21 +12,24 @@ import com.google.common.util.concurrent.ListenableFuture
 
 internal const val ITEM_ICY_TITLE_EXTRA = "com.thelightphone.sdk.audio.ITEM_ICY_TITLE"
 
-/** Changes what MediaSession sees, without changing the underlying queue or source. */
-internal class NowPlayingPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
+/**
+ * Changes the metadata MediaSession exposes to the lock screen without mutating
+ * the underlying MediaItem or its place in the queue.
+ */
+internal class SessionMetadataOverlayPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
     private val handler = Handler(player.applicationLooper)
-    private var streamItem: MediaItem? = null
+    private var trackedItem: MediaItem? = null
     private val icyTitle = IcyTitleDisplay(
         postDelayed = { action, delay -> handler.postDelayed(action, delay) },
         removeCallbacks = handler::removeCallbacks,
         onChanged = ::invalidateState,
     )
 
-    /** A null snapshot means the underlying listener reset for an item change. */
     fun onStreamMetadata(metadata: LightStreamMetadata?) {
         val current = player.currentMediaItem
-        if (current !== streamItem || metadata == null) {
-            streamItem = current
+        // null snapshot means the listener reset for an item change.
+        if (current !== trackedItem || metadata == null) {
+            trackedItem = current
             icyTitle.clear()
         }
         if (current?.showsIcyTitle() == true) icyTitle.onTitle(metadata?.title)
@@ -37,7 +40,7 @@ internal class NowPlayingPlayer(player: Player) : ForwardingSimpleBasePlayer(pla
         val item = player.currentMediaItem ?: return state
         if (!item.showsIcyTitle()) return state
 
-        val liveTitle = icyTitle.title.takeIf { streamItem === item }
+        val liveTitle = icyTitle.title.takeIf { trackedItem === item }
         val title = liveTitle ?: item.mediaMetadata.title
         val artist = item.mediaMetadata.artist
         val base = state.currentMetadata

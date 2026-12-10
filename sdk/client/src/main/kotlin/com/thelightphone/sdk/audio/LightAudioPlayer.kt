@@ -588,9 +588,15 @@ private fun LightMediaMetadata.toMedia3Metadata(
     usage: LightAudioUsage?,
     streamDisplay: LightStreamDisplay,
 ): MediaMetadata {
-    val extras = if (usage == null && streamDisplay == LightStreamDisplay.Off) null else Bundle().apply {
-        usage?.let { putString(ITEM_USAGE_EXTRA, it.name) }
-        if (streamDisplay == LightStreamDisplay.IcyTitle) putBoolean(ITEM_ICY_TITLE_EXTRA, true)
+    val extras = if (usage == null && streamDisplay == LightStreamDisplay.Off) {
+        null
+    } else {
+        Bundle().apply {
+            usage?.let { putString(ITEM_USAGE_EXTRA, it.name) }
+            if (streamDisplay == LightStreamDisplay.IcyTitle) {
+                putBoolean(ITEM_ICY_TITLE_EXTRA, true)
+            }
+        }
     }
     return MediaMetadata.Builder()
         .setTitle(title)
