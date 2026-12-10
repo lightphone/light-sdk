@@ -5,10 +5,9 @@ private const val MAX_INPUT_LENGTH = 1_024
 private const val MAX_TITLE_LENGTH = 256
 
 /**
- * Limits lock-screen refreshes when the stream sends titles in bursts. On the
- * player looper, the first new title schedules a refresh in 500 ms; later titles
- * replace that pending value. Clearing the title cancels the refresh and restores
- * the item's fallback immediately. This does not delay the raw metadata flow.
+ * Limits lock screen refreshes when the stream sends titles in bursts.
+ * On the player looper, the first new title schedules a refresh in 500 ms, and
+ * later titles replace that pending value.
  */
 internal class IcyTitleDisplay(
     private val postDelayed: (Runnable, Long) -> Unit,
