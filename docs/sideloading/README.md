@@ -8,16 +8,17 @@ The main reasons to do this are:
 ## Process
 
 > [!IMPORTANT]
-> This describes the process of sideloading using the Tool Manager via Wi-Fi. This flow will remain active for the emulator, but we are moving towards a USB-tethered flow for real Light hardware.
-> As of LightOS version 592 (typing this on November 18, 2026) the Wi-Fi flow is still the only one available for production hardware. Will update this when the USB flow rolls out!
+> The Tool Manager was released on the LP3 with LightOS version 610. Anything described below will not work on older software.
 
 Suppose you have an APK that you want to install on your computer.
 
-1. First, ensure that your LP3 is on the same (trusted) WiFi network as your computer. We also recommend plugging it into a charger while using the Tool Manager.
+1. First, ensure that your LP3 is plugged in to your computer with a USB cable.
     - If you're using the emulator, it should be running on the _same_ computer.
 2. Ensure that developer mode is enabled for your LP3 on the [user dashboard](https://dashboard.thelightphone.com)
-3. Start up the Tool Manager from LP3/emulator Settings (**launch point subject to change**). It should show a copy-able URL or QR code when running.
-4. Copy the URL (QR scanning site coming soon) to your computer's browser. The alphanumeric string at the end of the URL is for authentication - make sure you copy that too!
+3. Start up the Tool Manager from LP3/emulator Settings (Settings -> Developer -> Tool Manager).
+4. Open the Tool Manager's web UI on your computer.
+   - if you're using the emulator, you'll see a URL on the screen when the Tool Manager is running. First, on your computer, run `adb forward 54449` to make sure the server running on the emulator can be reached by your browser. Then, copy and paste the URL into your browser's address bar.
+   - if you're on a real LP3, you may see some status messages while your phone makes a connection to your computer over USB. If the connection is successful, you should see a URL that contains `.local`, as well as a one-time pairing code. Navigate to the `.local` URL in your computer's browser. When prompted for the pairing code, enter the current one (it changes every 30 seconds).
 5. From the Tool Manager root, select `Developer` (which will only show on an LP3 if developer mode is enabled!)
 6. You should see 3 places to manage files:
 
