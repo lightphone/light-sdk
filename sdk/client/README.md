@@ -439,6 +439,34 @@ LightNfcTapReader(
 )
 ```
 
+### Camera
+
+`LightCamera` shows a live preview of the back camera. It asks for the camera permission like `LightQrCodeScanner` does, so list `android.permission.CAMERA` in `lighttool.toml`.
+
+Pass a `LightCameraController` to take photos. `takePhoto` returns an upright `ImageBitmap` at the camera's full resolution, or scaled down with `maxSize`, together with the exposure the camera used:
+
+```kotlin
+val controller = remember { LightCameraController() }
+val scope = rememberCoroutineScope()
+
+LightCamera(
+    controller = controller,
+    onExposure = { exposure -> /* exposureTimeSeconds, aperture, iso, settled */ },
+    modifier = Modifier.fillMaxWidth().weight(1f),
+)
+
+LightText(
+    text = "TAKE PHOTO",
+    modifier = Modifier.lightClickable {
+        scope.launch { photo = controller.takePhoto() }
+    },
+)
+```
+
+`previewFrame` returns what the preview shows right now, at its size on screen. It's much quicker than `takePhoto`, for example to freeze the preview.
+
+`onExposure` reports the auto-exposure of preview frames about five times a second. `meteringAreaSize` (0–1) makes auto-exposure measure only that much of the centre of the frame. The camera runs only while `LightCamera` is on screen.
+
 ### Connectivity
 
 `LightConnectivity` lets you query or monitor your device's network connection state. Use `currentStatus`
