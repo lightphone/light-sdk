@@ -75,4 +75,5 @@ dependencies {
     lintPublish(project(":lint-rules")) { isTransitive = false }
 
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

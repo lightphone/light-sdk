@@ -1,112 +1,106 @@
 package com.thelightphone.sdk.audio
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class IcyTitleDisplayTest {
     @Test
-    fun wholeTitleIsTrimmedButNeverSplit() {
-        val fixture = Fixture()
-        fixture.display.onTitle("  Artist - Track  ")
-        fixture.flush()
+    fun wholeTitleIsTrimmedButNeverSplit() = withFixture {
+        display.onTitle("  Artist - Track  ")
+        flush()
 
-        assertEquals(listOf<String?>("Artist - Track"), fixture.changes)
+        assertEquals(listOf<String?>("Artist - Track"), changes)
     }
 
     @Test
-    fun onlyTheLatestTitleInABurstIsPublished() {
-        val fixture = Fixture()
-        fixture.display.onTitle("First")
-        fixture.display.onTitle("Second")
-        fixture.display.onTitle(null) // An update without a title changes nothing.
-        fixture.display.onTitle("Third")
-        fixture.flush()
-        fixture.display.onTitle("Third")
-        fixture.flush()
+    fun onlyTheLatestTitleInABurstIsPublished() = withFixture {
+        display.onTitle("First")
+        display.onTitle("Second")
+        display.onTitle(null) // An update without a title changes nothing.
+        display.onTitle("Third")
+        flush()
+        display.onTitle("Third")
+        flush()
 
-        assertEquals(listOf<String?>("Third"), fixture.changes)
-        assertEquals(1, fixture.posts)
+        assertEquals(listOf<String?>("Third"), changes)
     }
 
     @Test
-    fun returningToTheDisplayedTitleCancelsAPendingUpdate() {
-        val fixture = Fixture()
-        fixture.display.onTitle("Current")
-        fixture.flush()
-        fixture.display.onTitle("Pending")
-        fixture.display.onTitle("Current")
-        fixture.flush()
+    fun titleIsPublished500MsAfterTheFirstOfABurst() = withFixture {
+        display.onTitle("First")
+        scope.advanceTimeBy(300)
+        display.onTitle("Second") // Doesn't restart the timer.
+        scope.advanceTimeBy(199)
+        assertEquals(emptyList(), changes)
 
-        assertEquals(listOf<String?>("Current"), fixture.changes)
+        scope.advanceTimeBy(2)
+        assertEquals(listOf<String?>("Second"), changes)
     }
 
     @Test
-    fun blankRestoresFallbackAndCancelsAPendingUpdate() {
-        val fixture = Fixture()
-        fixture.display.onTitle("Current")
-        fixture.flush()
-        fixture.display.onTitle("Pending")
-        fixture.display.onTitle(" \t ")
-        assertNull(fixture.display.title)
-        fixture.flush()
+    fun returningToTheDisplayedTitleCancelsAPendingUpdate() = withFixture {
+        display.onTitle("Current")
+        flush()
+        display.onTitle("Pending")
+        display.onTitle("Current")
+        flush()
 
-        assertEquals(listOf("Current", null), fixture.changes)
+        assertEquals(listOf<String?>("Current"), changes)
     }
 
     @Test
-    fun resettingAnItemDropsItsPendingTitle() {
-        val fixture = Fixture()
-        fixture.display.onTitle("Old item")
-        fixture.display.clear()
-        fixture.display.onTitle("New item")
-        fixture.flush()
+    fun blankRestoresFallbackAndCancelsAPendingUpdate() = withFixture {
+        display.onTitle("Current")
+        flush()
+        display.onTitle("Pending")
+        display.onTitle(" \t ")
+        assertNull(display.title)
+        flush()
 
-        assertEquals(listOf<String?>("New item"), fixture.changes)
+        assertEquals(listOf("Current", null), changes)
     }
 
     @Test
-    fun titleIsBoundedWithoutCuttingASurrogatePair() {
-        val fixture = Fixture()
-        fixture.display.onTitle("A".repeat(255) + "🎵" + "X".repeat(1_000))
-        fixture.flush()
+    fun resettingAnItemDropsItsPendingTitle() = withFixture {
+        display.onTitle("Old item")
+        display.clear()
+        display.onTitle("New item")
+        flush()
 
-        assertEquals(listOf<String?>("A".repeat(255)), fixture.changes)
+        assertEquals(listOf<String?>("New item"), changes)
     }
 
     @Test
-    fun oversizedWhitespacePrefixDoesNotClearAnExistingTitle() {
-        val fixture = Fixture()
-        fixture.display.onTitle("Current")
-        fixture.flush()
-        fixture.display.onTitle(" ".repeat(1_024) + "Beyond the scan limit")
-        fixture.flush()
+    fun titleIsBoundedWithoutCuttingASurrogatePair() = withFixture {
+        display.onTitle("A".repeat(255) + "🎵" + "X".repeat(1_000))
+        flush()
 
-        assertEquals(listOf<String?>("Current"), fixture.changes)
+        assertEquals(listOf<String?>("A".repeat(255)), changes)
     }
 
-    private class Fixture {
-        var posts = 0
+    @Test
+    fun oversizedWhitespacePrefixDoesNotClearAnExistingTitle() = withFixture {
+        display.onTitle("Current")
+        flush()
+        display.onTitle(" ".repeat(1_024) + "Beyond the scan limit")
+        flush()
+
+        assertEquals(listOf<String?>("Current"), changes)
+    }
+
+    private class Fixture(val scope: TestScope) {
         val changes = mutableListOf<String?>()
-        private val pending = mutableSetOf<Runnable>()
-        val display = IcyTitleDisplay(
-            postDelayed = { action, delay ->
-                assertEquals(500L, delay)
-                check(pending.add(action)) { "Only one update can be queued" }
-                posts++
-            },
-            removeCallbacks = { pending.remove(it) },
-            onChanged = ::recordTitle,
-        )
+        val display: IcyTitleDisplay = IcyTitleDisplay(scope, onChanged = { changes += display.title })
 
-        private fun recordTitle() {
-            changes += display.title
-        }
-
-        fun flush() {
-            val batch = pending.toList()
-            pending.clear()
-            batch.forEach(Runnable::run)
-        }
+        fun flush() = scope.advanceUntilIdle()
     }
+
+    private fun withFixture(block: Fixture.() -> Unit) = runTest { Fixture(this).block() }
 }

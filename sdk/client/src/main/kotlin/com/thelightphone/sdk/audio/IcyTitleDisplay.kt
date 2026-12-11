@@ -1,28 +1,29 @@
 package com.thelightphone.sdk.audio
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
 private const val UPDATE_INTERVAL_MS = 500L
 private const val MAX_INPUT_LENGTH = 1_024
 private const val MAX_TITLE_LENGTH = 256
 
 /**
  * Limits lock screen refreshes when the stream sends titles in bursts.
- * On the player looper, the first new title schedules a refresh in 500 ms, and
- * later titles replace that pending value.
+ * The first new title schedules a refresh in 500 ms, and later titles replace
+ * that pending value. [scope] must run on the player looper, the thread that
+ * calls this class, since nothing here is synchronized.
  */
 internal class IcyTitleDisplay(
-    private val postDelayed: (Runnable, Long) -> Unit,
-    private val removeCallbacks: (Runnable) -> Unit,
+    private val scope: CoroutineScope,
     private val onChanged: () -> Unit,
 ) {
     var title: String? = null
         private set
 
     private var pending: String? = null
-    private val publish = Runnable {
-        val next = pending
-        pending = null
-        update(next)
-    }
+    private var publishJob: Job? = null
 
     fun onTitle(raw: String?) {
         if (raw == null) return // URL-only or no update.
@@ -41,8 +42,14 @@ internal class IcyTitleDisplay(
             cancelPending()
             return
         }
-        if (pending == null) postDelayed(publish, UPDATE_INTERVAL_MS)
         pending = next
+        if (publishJob == null) {
+            publishJob = scope.launch {
+                delay(UPDATE_INTERVAL_MS)
+                publishJob = null
+                update(pending.also { pending = null })
+            }
+        }
     }
 
     fun clear() {
@@ -51,9 +58,9 @@ internal class IcyTitleDisplay(
     }
 
     private fun cancelPending() {
-        if (pending == null) return
+        publishJob?.cancel()
+        publishJob = null
         pending = null
-        removeCallbacks(publish)
     }
 
     private fun update(next: String?) {

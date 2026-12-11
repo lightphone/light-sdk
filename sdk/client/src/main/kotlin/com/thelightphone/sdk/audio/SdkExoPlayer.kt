@@ -19,6 +19,10 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -75,13 +79,12 @@ internal fun buildSdkExoPlayer(
 /** Updates the metadata exposed to MediaSession without mutating the playing MediaItem. */
 @OptIn(UnstableApi::class)
 private class IcyTitlePlayer(player: ExoPlayer) : ForwardingSimpleBasePlayer(player) {
-    private val handler = Handler(player.applicationLooper)
-    private var trackedItem: MediaItem? = null
-    private val icyTitle = IcyTitleDisplay(
-        postDelayed = { action, delay -> handler.postDelayed(action, delay) },
-        removeCallbacks = handler::removeCallbacks,
-        onChanged = ::invalidateState,
+    // Player state must change on the application looper.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Handler(player.applicationLooper).asCoroutineDispatcher()
     )
+    private var trackedItem: MediaItem? = null
+    private val icyTitle = IcyTitleDisplay(scope, onChanged = ::invalidateState)
 
     fun onStreamMetadata(metadata: LightStreamMetadata?) {
         val current = player.currentMediaItem
@@ -106,7 +109,7 @@ private class IcyTitlePlayer(player: ExoPlayer) : ForwardingSimpleBasePlayer(pla
     }
 
     override fun handleRelease(): ListenableFuture<*> {
-        handler.removeCallbacksAndMessages(null)
+        scope.cancel()
         return super.handleRelease()
     }
 }
