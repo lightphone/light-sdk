@@ -63,6 +63,7 @@ class LightAudioPlayer internal constructor(
     private val _currentMediaItemIndex = MutableStateFlow(NO_MEDIA_ITEM)
     private val _queue = MutableStateFlow<List<LightQueueItem>>(emptyList())
     private val _error = MutableStateFlow<LightAudioError?>(null)
+    private val _streamMetadata = MutableStateFlow<LightStreamMetadata?>(null)
     private var currentRepeatMode = LightRepeatMode.Off
     private var currentVolume = 1f
     private val mediaVolume = MediaVolume(context.applicationContext)
@@ -93,13 +94,25 @@ class LightAudioPlayer internal constructor(
     val deviceVolume: StateFlow<Float> = mediaVolume.level
     /** Current playback failure, or `null` after successful re-preparation. */
     val error: StateFlow<LightAudioError?> = _error.asStateFlow()
+    /**
+     * Latest raw ICY title and/or URL reported by the current item, or `null` when
+     * it has reported neither. An explicitly empty title is preserved.
+     * Available for progressive HTTP streams that provide ICY metadata, in both
+     * playback modes. This does not control the system's now-playing display.
+     */
+    val streamMetadata: StateFlow<LightStreamMetadata?> = _streamMetadata.asStateFlow()
     /** Connection and command-acceptance lifecycle of this player. */
     val availability: StateFlow<LightAudioPlayerAvailability> = commands.availability
 
     init {
         when (spec.playback) {
-            LightAudioPlayback.Attached ->
-                connectPlayer(buildSdkExoPlayer(context, spec.usage, spec.cache))
+            LightAudioPlayback.Attached -> {
+                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache)
+                attached.addListener(StreamMetadataListener({ attached.currentMediaItem }) {
+                    _streamMetadata.value = it
+                })
+                connectPlayer(attached)
+            }
             LightAudioPlayback.Detached -> connectDetachedPlayer(context, spec.usage)
         }
     }
@@ -172,6 +185,9 @@ class LightAudioPlayer internal constructor(
         currentRepeatMode = state.repeatMode
         currentVolume = state.volume
         _error.value = connectedPlayer.playerError?.toLightAudioError(connectedPlayer)
+        if (connectedPlayer is MediaController) {
+            _streamMetadata.value = connectedPlayer.sessionExtras.toLightStreamMetadata()
+        }
         if (state.isPlaying) {
             startPositionUpdates()
         } else {
@@ -187,6 +203,11 @@ class LightAudioPlayer internal constructor(
         val token = SessionToken(appContext, service)
         val future = MediaController.Builder(appContext, token)
             .setConnectionHints(detachedConnectionHints(usage))
+            .setListener(object : MediaController.Listener {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                    if (!released) _streamMetadata.value = extras.toLightStreamMetadata()
+                }
+            })
             .buildAsync()
         cancelPendingConnection = { future.cancel(false) }
         future.addListener(

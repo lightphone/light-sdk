@@ -323,6 +323,19 @@ data class LightMediaMetadata(
     val durationMs: Long? = null
 )
 
+/**
+ * Raw ICY fields in a live metadata update from a stream such as Icecast or
+ * SHOUTcast. A field that did not appear in the update is `null`.
+ *
+ * @property title raw `StreamTitle`, often formatted as "Artist - Title".
+ * An explicitly empty title is `""`, not `null`.
+ * @property url raw `StreamUrl` announced by the stream, if any
+ */
+data class LightStreamMetadata(
+    val title: String?,
+    val url: String?,
+)
+
 /** Location of audio that can be added to a [LightAudioPlayer] queue. */
 sealed interface LightAudioSource {
     /** A [file] accessible to the application. */

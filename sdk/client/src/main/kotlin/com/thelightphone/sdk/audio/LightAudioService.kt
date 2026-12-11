@@ -3,7 +3,6 @@ package com.thelightphone.sdk.audio
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -31,6 +30,9 @@ internal class LightAudioService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
     private lateinit var usage: LightAudioUsage
+    private val streamMetadata = StreamMetadataListener({ player.currentMediaItem }) {
+        publishSessionExtras()
+    }
     private val idleHandler = Handler(Looper.getMainLooper())
     private val idleStop = Runnable { stopSelf() }
 
@@ -48,6 +50,7 @@ internal class LightAudioService : MediaSessionService() {
                     refreshIdleStop()
                 }
             })
+            addListener(streamMetadata)
         }
         detachedSessionState.adoptSpec(spec)
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
@@ -66,7 +69,7 @@ internal class LightAudioService : MediaSessionService() {
         }
         session = sessionBuilder.build()
         // Set after build(): builder extras never reach the platform session LightOS reads.
-        session.setSessionExtras(usageExtras(usage))
+        publishSessionExtras()
         detachedSessionState.setHandleChangedListener {
             idleHandler.post(::refreshIdleStop)
         }
@@ -89,6 +92,7 @@ internal class LightAudioService : MediaSessionService() {
         idleHandler.removeCallbacks(idleStop)
         detachedSessionState.setHandleChangedListener(null)
         detachedSessionState.clearSession()
+        player.removeListener(streamMetadata)
         session.release()
         player.release()
         super.onDestroy()
@@ -137,7 +141,7 @@ internal class LightAudioService : MediaSessionService() {
     private fun applyUsage(next: LightAudioUsage) {
         usage = next
         if (!::session.isInitialized) return
-        session.setSessionExtras(usageExtras(next))
+        publishSessionExtras()
         for (controller in session.connectedControllers) {
             if (controller.connectionHints.isToolController()) continue
             session.setAvailableCommands(
@@ -146,6 +150,11 @@ internal class LightAudioService : MediaSessionService() {
                 externalPlayerCommands(next),
             )
         }
+    }
+
+    private fun publishSessionExtras() {
+        // Media3 replaces the whole bundle. Always publish both current fields.
+        session.setSessionExtras(audioSessionExtras(usage, streamMetadata.value))
     }
 
     private fun refreshIdleStop() {
@@ -191,10 +200,6 @@ internal fun shouldStartIdleStop(isPlaying: Boolean, handleOpen: Boolean): Boole
     !isPlaying && !handleOpen
 
 internal const val IDLE_STOP_MS = 15 * 60_000L
-
-private fun usageExtras(usage: LightAudioUsage): Bundle = Bundle().apply {
-    usage.sessionUsageValue()?.let { putString(SESSION_USAGE_EXTRA, it) }
-}
 
 @OptIn(UnstableApi::class)
 private fun externalPlayerCommands(usage: LightAudioUsage): Player.Commands =

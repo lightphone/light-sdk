@@ -136,6 +136,7 @@ player.play()
 - Set `volume`, from `0` to `1`, to turn this player down without changing the phone's volume.
 - Observe `deviceVolume` and call `setDeviceVolume` to show and change the phone's media volume, also from `0` to `1`.
 - Use `setSource(File)` as a convenience for a one-item local-file queue.
+- Observe `streamMetadata` for the current item's raw ICY `StreamTitle` and `StreamUrl` on progressive HTTP radio streams (such as Icecast/SHOUTcast). It starts at `null` for each item, and an explicit empty title is preserved. This works in both playback modes and does not replace the lock-screen title or artist.
 - Playback requests audio focus automatically.
 - If focus is unavailable, `play()` does nothing.
 - Observe `isPlaying` for the actual state. While a stream buffers it is `false`, but `playWhenReady` stays `true`, so a tool can tell waiting from paused.
