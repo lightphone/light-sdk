@@ -8,6 +8,7 @@ import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.audio.LightMediaMetadata
 import com.thelightphone.sdk.audio.NO_MEDIA_ITEM
 import com.thelightphone.sdk.audio.LightQueueItem
+import com.thelightphone.sdk.audio.LightStreamDisplay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
@@ -73,6 +74,39 @@ class PlayerScreenTest {
         val audrey = SampleAudioCatalog.clips.first { it.id == "audrey-tang-interview" }
 
         assertEquals(LightAudioUsage.Speech, audrey.toLightAudioItem().usage)
+    }
+
+    @Test
+    fun detachedDemoEnablesIcyDisplayOnThePlayer() {
+        assertEquals(LightStreamDisplay.IcyTitle, playerSpec(LightAudioPlayback.Detached).streamDisplay)
+        assertEquals(LightStreamDisplay.Off, playerSpec(LightAudioPlayback.Attached).streamDisplay)
+    }
+
+    @Test
+    fun grooveSaladKeepsStationTitleAndArtist() {
+        val station = SampleAudioCatalog.clips.single { it.id == "somafm-groove-salad" }.toLightAudioItem()
+
+        assertEquals(LightMediaMetadata(title = "Groove Salad", artist = "SomaFM"), station.metadata)
+    }
+
+    @Test
+    fun wfuvKeepsStationTitleAndArtist() {
+        val station = SampleAudioCatalog.clips.single { it.id == "wfuv-on-air" }.toLightAudioItem()
+
+        assertEquals(LightAudioSource.UrlSource("https://onair.wfuv.org/onair-hi"), station.source)
+        assertEquals(LightAudioUsage.Music, station.usage)
+        assertEquals(LightMediaMetadata(title = "WFUV 90.7 FM", artist = "WFUV"), station.metadata)
+    }
+
+    @Test
+    fun resonanceKeepsStationTitleAndArtist() {
+        val station = SampleAudioCatalog.clips.single { it.id == "resonance-fm" }.toLightAudioItem()
+
+        assertEquals(LightAudioSource.UrlSource("https://stream.resonance.fm/resonance"), station.source)
+        assertEquals(
+            LightMediaMetadata(title = "Resonance 104.4 FM", artist = "Resonance FM"),
+            station.metadata,
+        )
     }
 
     @Test

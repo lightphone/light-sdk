@@ -14,9 +14,9 @@ class AudioLibraryRepositoryTest {
     fun sampleCatalogIncludesBundledMusicSpeechAndRemoteStreams() {
         val clips = SampleAudioCatalog.clips
 
-        assertEquals(6, clips.size)
+        assertEquals(8, clips.size)
         assertEquals(3, clips.count { it.source is AudioClipSource.AssetSource })
-        assertEquals(3, clips.count { it.source is AudioClipSource.UrlSource })
+        assertEquals(5, clips.count { it.source is AudioClipSource.UrlSource })
         assertEquals(2, clips.count { it.kind == AudioContentKind.Speech })
         assertEquals(1, clips.count { isExpiredDawnId(it.id) })
         assertEquals(false, clips.any { it.id == SampleAudioCatalog.LEGACY_DAWN_ID })

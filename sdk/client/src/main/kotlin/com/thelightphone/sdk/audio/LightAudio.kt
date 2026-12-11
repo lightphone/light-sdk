@@ -8,11 +8,14 @@ import com.thelightphone.sdk.SealedLightActivity
  * @property usage how items without their own [LightAudioItem.usage] play.
  *   Part of a detached session's identity: a later player must request the
  *   same one, even while the current item plays with a different usage.
+ * @property streamDisplay how the detached session uses live stream metadata
+ *   in now playing. Ignored for attached playback.
  */
 data class LightPlayerSpec(
     val usage: LightAudioUsage = LightAudioUsage.Music,
     val playback: LightAudioPlayback = LightAudioPlayback.Attached,
     val cache: LightMediaCache? = null,
+    val streamDisplay: LightStreamDisplay = LightStreamDisplay.Off,
 )
 
 interface LightAudio {

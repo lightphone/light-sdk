@@ -16,6 +16,7 @@ data class AudioClip(
         val durationMs: Long,
         val formatLabel: String,
         val id: String? = null,
+        val artist: String = kind.name,
 )
 
 sealed interface AudioClipSource {
@@ -74,12 +75,33 @@ object SampleAudioCatalog {
                                     AudioClipSource.UrlSource(
                                             "https://ice6.somafm.com/groovesalad-128-mp3",
                                     ),
-                            displayName = "SomaFM Groove Salad",
+                            displayName = "Groove Salad",
                             usage = LightAudioUsage.Music,
                             kind = AudioContentKind.Music,
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "somafm-groove-salad",
+                            artist = "SomaFM",
+                    ),
+                    AudioClip(
+                            source = AudioClipSource.UrlSource("https://stream.resonance.fm/resonance"),
+                            displayName = "Resonance 104.4 FM",
+                            usage = LightAudioUsage.Music,
+                            kind = AudioContentKind.Music,
+                            durationMs = 0L,
+                            formatLabel = "STREAM",
+                            id = "resonance-fm",
+                            artist = "Resonance FM",
+                    ),
+                    AudioClip(
+                            source = AudioClipSource.UrlSource("https://onair.wfuv.org/onair-hi"),
+                            displayName = "WFUV 90.7 FM",
+                            usage = LightAudioUsage.Music,
+                            kind = AudioContentKind.Music,
+                            durationMs = 0L,
+                            formatLabel = "STREAM",
+                            id = "wfuv-on-air",
+                            artist = "WFUV",
                     ),
                     AudioClip(
                             source = AudioClipSource.UrlSource(SHAKA_DASH_URL),

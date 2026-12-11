@@ -107,10 +107,9 @@ class LightAudioPlayer internal constructor(
     init {
         when (spec.playback) {
             LightAudioPlayback.Attached -> {
-                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache)
-                attached.addListener(StreamMetadataListener({ attached.currentMediaItem }) {
+                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache) {
                     _streamMetadata.value = it
-                })
+                }
                 connectPlayer(attached)
             }
             LightAudioPlayback.Detached -> connectDetachedPlayer(context, spec.usage)

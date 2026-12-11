@@ -25,6 +25,19 @@ class DetachedSessionStateTest {
     }
 
     @Test
+    fun reconnectMustKeepTheDetachedSessionsStreamDisplaySetting() {
+        val defaults = LightPlayerSpec(playback = LightAudioPlayback.Detached)
+        val icy = defaults.copy(streamDisplay = LightStreamDisplay.IcyTitle)
+        val state = DetachedSessionState()
+
+        assertEquals(LightStreamDisplay.Off, defaults.streamDisplay)
+        assertTrue(isDetachedSpecCompatible(state.activeSpec(), icy))
+        state.adoptSpec(icy)
+        assertTrue(isDetachedSpecCompatible(state.activeSpec(), icy.copy()))
+        assertFalse(isDetachedSpecCompatible(state.activeSpec(), defaults))
+    }
+
+    @Test
     fun allowsOneHandleUntilClosed() {
         val state = DetachedSessionState()
 
