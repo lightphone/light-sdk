@@ -34,6 +34,7 @@ import com.thelightphone.sdk.audio.LightMediaCache
 import com.thelightphone.sdk.audio.LightMediaMetadata
 import com.thelightphone.sdk.audio.LightPlayerSpec
 import com.thelightphone.sdk.audio.LightQueueItem
+import com.thelightphone.sdk.audio.LightStreamDisplay
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightBottomBar
 import com.thelightphone.sdk.ui.LightIcons
@@ -307,10 +308,14 @@ class PlayerViewModel(
     }
 }
 
-private fun playerSpec(playback: LightAudioPlayback) =
+internal fun playerSpec(playback: LightAudioPlayback) =
         LightPlayerSpec(
                 playback = playback,
                 cache = LightMediaCache("demo-stream", sizeBytes = 64L * 1024 * 1024),
+                streamDisplay = when (playback) {
+                    LightAudioPlayback.Attached -> LightStreamDisplay.Off
+                    LightAudioPlayback.Detached -> LightStreamDisplay.IcyTitle
+                },
         )
 
 internal fun queueItemAt(queue: List<LightQueueItem>, index: Int): LightQueueItem? =
@@ -365,7 +370,7 @@ internal fun AudioClip.toLightAudioItem() =
 private fun AudioClip.toLightMediaMetadata() =
         LightMediaMetadata(
                 title = displayName,
-                artist = kind.name,
+                artist = artist,
                 durationMs = durationMs.takeIf { it > 0L },
         )
 

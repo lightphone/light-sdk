@@ -38,6 +38,20 @@ changes were made beyond trimming, transcoding, and removing embedded metadata.
 - Playlist: https://somafm.com/groovesalad.pls
 - Use: live internet radio example; not redistributed in the APK
 
+## Resonance 104.4 FM
+
+- Publisher: Resonance FM (London Musicians' Collective)
+- Station: https://resonancefm.com/
+- Stream: https://stream.resonance.fm/resonance
+- Use: live arts and community radio example; not redistributed in the APK
+
+## WFUV 90.7 FM
+
+- Publisher: WFUV (Fordham University)
+- Station and stream formats: https://wfuv.org/options
+- Stream: https://onair.wfuv.org/onair-hi
+- Use: live public radio example; not redistributed in the APK
+
 ## Dig the Uke (Shaka DASH test)
 
 - Artist: Stefan Kartenberg
