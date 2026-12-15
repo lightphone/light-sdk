@@ -224,9 +224,14 @@ object LightToolPolicy {
     const val CLEARTEXT_HTTP: String = "cleartext-http"
     /** Scheduled alerts that wake the device and bring the tool forward. */
     const val ALERTS: String = "alerts"
+    /**
+     * Lets a tool build its own `AudioTrack` through `buildAudioTrack`, and makes the volume keys
+     * adjust media volume while the tool is open, before it has played anything.
+     */
+    const val LOW_LEVEL_AUDIO: String = "low-level-audio"
 
     val ALLOWED_CAPABILITIES: Set<String> =
-        setOf(DETACHED_AUDIO, AUDIO_DASH, TOOL_MANAGER_PROVIDER, CLEARTEXT_HTTP, ALERTS)
+        setOf(DETACHED_AUDIO, AUDIO_DASH, TOOL_MANAGER_PROVIDER, CLEARTEXT_HTTP, ALERTS, LOW_LEVEL_AUDIO)
 
     /** media3 version the SDK is built against, generated from its catalog. */
     val MEDIA3_VERSION: String = LightSdkPlugin.readResourceLines("media3-version.txt").single()
