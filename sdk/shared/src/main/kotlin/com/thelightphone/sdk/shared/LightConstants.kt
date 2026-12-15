@@ -25,6 +25,12 @@ object LightConstants {
     const val CAPABILITY_ALERTS_MARKER = "com.thelightphone.sdk.CAPABILITY_ALERTS"
 
     /**
+     * Application meta-data the Light Gradle plugin writes for tools that declare
+     * `capabilities = ["low-level-audio"]` in lighttool.toml.
+     */
+    const val CAPABILITY_LOW_LEVEL_AUDIO_MARKER = "com.thelightphone.sdk.CAPABILITY_LOW_LEVEL_AUDIO"
+
+    /**
      * Notification extra (the alert id) marking a notification as a scheduled tool alert.
      * The server foregrounds the posting tool when it sees one.
      */

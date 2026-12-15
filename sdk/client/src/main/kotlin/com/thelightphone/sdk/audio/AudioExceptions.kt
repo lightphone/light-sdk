@@ -35,3 +35,7 @@ class LightAudioCaptureException(message: String, cause: Throwable? = null) :
 /** Thrown when detached playback cannot be created. */
 class LightAudioPlayerException(message: String, cause: Throwable? = null) :
     LightAudioException(message, cause)
+
+/** Thrown when [buildAudioTrack] cannot build a track. */
+class LightAudioTrackException(message: String, cause: Throwable? = null) :
+    LightAudioException(message, cause)

@@ -10,10 +10,12 @@ enum class LightVolumeTarget {
 
 /**
  * Remembers the audio usage each tool uid last reported. Entries outlive the audio that reported
- * them, so keys forwarded while the tool is idle stay on the same stream.
+ * them, so keys forwarded while the tool is idle stay on the same stream. A uid that declares
+ * low-level audio but hasn't reported yet gets media.
  */
 internal class AudioVolumeRouting {
     private val targets = ConcurrentHashMap<Int, LightVolumeTarget>()
+    private val lowLevelAudio = ConcurrentHashMap.newKeySet<Int>()
 
     /** Records [usage] for [uid]; returns false, recording nothing, for a usage it doesn't know. */
     fun report(uid: Int, usage: String): Boolean {
@@ -22,7 +24,13 @@ internal class AudioVolumeRouting {
         return true
     }
 
-    fun targetFor(uid: Int): LightVolumeTarget? = targets[uid]
+    /** Updated before each forwarded key, so an updated tool's capabilities apply at once. */
+    fun setLowLevelAudio(uid: Int, declared: Boolean) {
+        if (declared) lowLevelAudio += uid else lowLevelAudio -= uid
+    }
+
+    fun targetFor(uid: Int): LightVolumeTarget? =
+        targets[uid] ?: LightVolumeTarget.Media.takeIf { uid in lowLevelAudio }
 }
 
 /**
