@@ -53,6 +53,7 @@ class LightAudioPlayer internal constructor(
     private val onRelease: () -> Unit = {},
 ) {
     internal val playback = spec.playback
+    private val usage = spec.usage
     private val scopeJob = SupervisorJob()
     private val scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
     private val _positionMs = MutableStateFlow(0L)
@@ -105,6 +106,7 @@ class LightAudioPlayer internal constructor(
     val availability: StateFlow<LightAudioPlayerAvailability> = commands.availability
 
     init {
+        audioUsageReporter.report(spec.usage)
         when (spec.playback) {
             LightAudioPlayback.Attached -> {
                 val attached = buildSdkExoPlayer(context, spec.usage, spec.cache)
@@ -142,6 +144,7 @@ class LightAudioPlayer internal constructor(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
                 if (isPlaying) {
+                    audioUsageReporter.report(connectedPlayer.currentMediaItem?.itemUsage() ?: usage)
                     startPositionUpdates()
                 } else {
                     stopPositionUpdates()
@@ -189,6 +192,7 @@ class LightAudioPlayer internal constructor(
             _streamMetadata.value = connectedPlayer.sessionExtras.toLightStreamMetadata()
         }
         if (state.isPlaying) {
+            audioUsageReporter.report(connectedPlayer.currentMediaItem?.itemUsage() ?: usage)
             startPositionUpdates()
         } else {
             stopPositionUpdates()

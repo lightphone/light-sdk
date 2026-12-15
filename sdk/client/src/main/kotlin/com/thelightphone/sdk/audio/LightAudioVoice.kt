@@ -34,6 +34,10 @@ class LightAudioVoice internal constructor(
     private var trackFrames = 0
     private var released = false
 
+    init {
+        audioUsageReporter.report(usage)
+    }
+
     /**
      * Play [pcm] as mono 16-bit audio at the voice's sample rate, re-triggering
      * if the voice is already sounding.
@@ -48,6 +52,7 @@ class LightAudioVoice internal constructor(
             Log.e(TAG, "Audio focus request denied")
             return
         }
+        audioUsageReporter.report(usage)
 
         val audioTrack = obtainTrack(pcm.size) ?: run {
             focus.abandon()
