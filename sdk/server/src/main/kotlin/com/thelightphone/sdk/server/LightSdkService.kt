@@ -301,6 +301,18 @@ class LightSdkService : Service() {
                 )
             }
 
+            LightServiceMethod.ReportAudioUsage -> {
+                val request = LightServiceMethod.ReportAudioUsage.decodeRequest(payload!!)
+                if (LightSdkServer.audioVolumeRouting.report(callingUid, request.usage)) {
+                    LightResult.Success(LightServiceMethod.ReportAudioUsage.encodeResponse(Unit))
+                } else {
+                    LightResult.Error(
+                        LightResult.ErrorCode.InvalidParameters,
+                        "unknown audio usage: ${request.usage}",
+                    )
+                }
+            }
+
             null,
             is LightServiceMethod.CustomServiceMethod<*, *> -> {
                 // The app that wraps this server may be able to handle custom methods

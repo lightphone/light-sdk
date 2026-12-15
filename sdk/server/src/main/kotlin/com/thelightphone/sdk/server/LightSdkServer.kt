@@ -264,6 +264,16 @@ object LightSdkServer {
             Log.w(TAG, "Unhandled device key event: $event")
         }
 
+    internal val audioVolumeRouting = AudioVolumeRouting()
+
+    /**
+     * The stream volume keys forwarded by [callingUid] should adjust, from the audio usage its
+     * tool last reported, or null to leave the choice to the host. Hosts apply their own in-call
+     * rule first.
+     */
+    fun volumeTargetFor(callingUid: Int): LightVolumeTarget? =
+        audioVolumeRouting.targetFor(callingUid)
+
     /**
      * Open the phone dialer for [phoneNumber]
      *

@@ -207,6 +207,20 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
     }
 
     /**
+     * Tells the server which usage the caller's audio plays with, so volume keys it forwards
+     * adjust the matching stream. Fire-and-forget: servers without this method reject it.
+     */
+    object ReportAudioUsage : LightServiceMethod<ReportAudioUsage.Request, Unit> {
+        override val id = "ReportAudioUsage"
+        override val requestSerializer = serializer<Request>()
+        override val responseSerializer = serializer<Unit>()
+
+        /** @property usage a `LightAudioUsage` name: Music, Speech, Alarm or VoiceCall. */
+        @Serializable
+        data class Request(val usage: String)
+    }
+
+    /**
      * Base type for tool-defined methods that are not part of [allMethods].
      * The server routes these through [com.thelightphone.sdk.server.LightSdkServer.customServiceMethodResolver].
      */
@@ -228,4 +242,5 @@ val allMethods: Map<String, LightServiceMethod<*, *>> = listOf(
     LightServiceMethod.RequestLocationUpdates,
     LightServiceMethod.ReleaseLocationUpdates,
     LightServiceMethod.GetKeyboardPackage,
+    LightServiceMethod.ReportAudioUsage,
 ).associateBy { it.id }
