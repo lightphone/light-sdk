@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.util.Log
+import com.thelightphone.sdk.server.LightVolumeTarget
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +55,20 @@ class LightAudioManager(private val context: Context) {
         }
         _ringerVolume.value = currentNormalizedVolume()
         return modal
+    }
+
+    /** Steps [target]'s stream one notch in [direction] (+1 or -1), clamped to its range. */
+    fun step(target: LightVolumeTarget, direction: Int): AudioModal {
+        val (stream, type) = when (target) {
+            LightVolumeTarget.Media -> AudioManager.STREAM_MUSIC to ModalType.MediaVol
+            LightVolumeTarget.Alarm -> AudioManager.STREAM_ALARM to ModalType.AlarmVol
+        }
+        val min = am.getStreamMinVolume(stream)
+        val max = am.getStreamMaxVolume(stream).coerceAtLeast(min + 1)
+        val next = (am.getStreamVolume(stream) + direction).coerceIn(min, max)
+        runCatchingRinger { am.setStreamVolume(stream, next, 0) }
+        val current = am.getStreamVolume(stream)
+        return AudioModal(type, (current - min).toFloat() / (max - min))
     }
 
     fun setRingerVolume(normalized: Float) {
