@@ -260,7 +260,8 @@ For more details on the detached playback design, refer to [Design Decisions - D
 #### Volume keys
 
 While your tool is open, the volume keys adjust the stream its audio plays on:
-media for `Music`, `Speech` and `VoiceCall`, and alarm for `Alarm`. Players,
+media for `Music` and `Speech`, alarm for `Alarm`, and call volume for
+`VoiceCall`, which Android plays on the call stream even outside a call. Players,
 voices and tracks tell LightOS their `LightAudioUsage` when they are created
 and when they start playing, and it is remembered after they are released, so
 the keys keep adjusting the same stream while the tool is idle. A tool that
