@@ -6,6 +6,9 @@ import java.util.concurrent.ConcurrentHashMap
 enum class LightVolumeTarget {
     Media,
     Alarm,
+
+    /** The voice-call stream, which plays `VoiceCall` audio even outside a call. */
+    Call,
 }
 
 /**
@@ -33,15 +36,12 @@ internal class AudioVolumeRouting {
         targets[uid] ?: LightVolumeTarget.Media.takeIf { uid in lowLevelAudio }
 }
 
-/**
- * Maps a `LightAudioUsage` name to its volume target. `VoiceCall` is media: during a call the
- * host's in-call rule applies before this one.
- */
+/** Maps a `LightAudioUsage` name to its volume target. */
 internal fun volumeTargetForUsage(usage: String): LightVolumeTarget? =
     when (usage) {
         "Music",
-        "Speech",
-        "VoiceCall" -> LightVolumeTarget.Media
+        "Speech" -> LightVolumeTarget.Media
         "Alarm" -> LightVolumeTarget.Alarm
+        "VoiceCall" -> LightVolumeTarget.Call
         else -> null
     }

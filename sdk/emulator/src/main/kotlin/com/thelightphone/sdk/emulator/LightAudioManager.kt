@@ -62,6 +62,7 @@ class LightAudioManager(private val context: Context) {
         val (stream, type) = when (target) {
             LightVolumeTarget.Media -> AudioManager.STREAM_MUSIC to ModalType.MediaVol
             LightVolumeTarget.Alarm -> AudioManager.STREAM_ALARM to ModalType.AlarmVol
+            LightVolumeTarget.Call -> AudioManager.STREAM_VOICE_CALL to ModalType.CallVol
         }
         val min = am.getStreamMinVolume(stream)
         val max = am.getStreamMaxVolume(stream).coerceAtLeast(min + 1)
