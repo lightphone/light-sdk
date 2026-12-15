@@ -8,7 +8,7 @@ class AudioVolumeRoutingTest {
     fun `usages map to media or alarm`() {
         assertEquals(LightVolumeTarget.Media, volumeTargetForUsage("Music"))
         assertEquals(LightVolumeTarget.Media, volumeTargetForUsage("Speech"))
-        assertEquals(LightVolumeTarget.Media, volumeTargetForUsage("VoiceCall"))
+        assertEquals(LightVolumeTarget.Call, volumeTargetForUsage("VoiceCall"))
         assertEquals(LightVolumeTarget.Alarm, volumeTargetForUsage("Alarm"))
         assertNull(volumeTargetForUsage("Ringtone"))
         assertNull(volumeTargetForUsage("music"))
