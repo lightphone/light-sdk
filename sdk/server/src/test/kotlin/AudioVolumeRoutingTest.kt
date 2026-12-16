@@ -114,28 +114,3 @@ class AudioVolumeRoutingTest {
         assertEquals(LightVolumeTarget.Media, routing.targetFor(UID))
     }
 }
-
-class AudioVolumeRoutingMarkerTest {
-    @Test
-    fun `low-level audio without a report means media`() {
-        val routing = AudioVolumeRouting()
-        routing.setLowLevelAudio(10_001, true)
-        assertEquals(LightVolumeTarget.Media, routing.targetFor(10_001))
-    }
-
-    @Test
-    fun `a report beats the low-level audio default`() {
-        val routing = AudioVolumeRouting()
-        routing.setLowLevelAudio(10_001, true)
-        routing.report(10_001, 4_242, "Alarm")
-        assertEquals(LightVolumeTarget.Alarm, routing.targetFor(10_001))
-    }
-
-    @Test
-    fun `dropping the capability drops the default`() {
-        val routing = AudioVolumeRouting()
-        routing.setLowLevelAudio(10_001, true)
-        routing.setLowLevelAudio(10_001, false)
-        assertNull(routing.targetFor(10_001))
-    }
-}

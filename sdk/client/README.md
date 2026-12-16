@@ -261,12 +261,19 @@ For more details on the detached playback design, refer to [Design Decisions - D
 
 While your tool is open, the volume keys adjust the stream its audio plays on:
 media for `Music` and `Speech`, alarm for `Alarm`, and call volume for
-`VoiceCall`, which Android plays on the call stream even outside a call. Players,
-voices and tracks tell LightOS their `LightAudioUsage` when they are created
-and when they start playing, and it is remembered after they are released, so
-the keys keep adjusting the same stream while the tool is idle. A tool that
-declares `low-level-audio` gets media before anything has played. During a
-phone call the keys adjust call volume, whatever the tool plays.
+`VoiceCall`, which Android plays on the call stream even outside a call. The SDK
+tells LightOS which audio your tool has open:
+
+- A `LightAudioPlayer` while it is playing.
+- A `LightAudioVoice` from creation until `release()`, including the silence
+  between plays.
+- A `LightAudioTrack` from `buildAudioTrack` until `release()`.
+
+With several open, the one that started most recently decides. When none is
+open, the keys stay on the same stream for 5 seconds, then follow LightOS's
+usual rules, which usually means the ringer. Release voices and tracks when the
+screen that plays them goes away. During a phone call the keys adjust call
+volume, whatever the tool plays.
 
 #### PCM voice
 

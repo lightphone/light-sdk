@@ -37,7 +37,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * A metronome rendered sample by sample into a [LightAudioTrack], the way a synthesizer or
- * sequencer would. Its volume keys adjust media volume even before it first plays.
+ * sequencer would. The track is built on the first start and released when the screen closes,
+ * so from then on its volume keys adjust media volume, even while stopped.
  */
 class MetronomeViewModel(
     private val lightContext: SealedLightContext,

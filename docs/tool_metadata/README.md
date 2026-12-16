@@ -70,9 +70,8 @@ capabilities = ["low-level-audio"]
 
 `low-level-audio` allows `android.media.AudioTrack` in the tool's sources, for
 the constants used when configuring `buildAudioTrack`, and generates the SDK
-marker that `buildAudioTrack` checks. LightOS also reads the marker: while the
-tool is open, the volume keys adjust media volume even before it has played
-anything. Without the capability, `AudioTrack` fails the build. Constructing a
+marker that `buildAudioTrack` checks. The capability does not change which
+stream the volume keys adjust; that follows the audio the tool has open. Without the capability, `AudioTrack` fails the build. Constructing a
 track directly, and `MediaPlayer`, `SoundPool`, `ToneGenerator` and `JetPlayer`,
 fail it with or without the capability.
 

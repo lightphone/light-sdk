@@ -14,15 +14,12 @@ enum class LightVolumeTarget {
 
 /**
  * Tracks the audio each tool uid has open. A uid's target holds while its process reports audio
- * playing and for [IDLE_GRACE_MS] after it reports idle. Otherwise a uid that declares low-level
- * audio gets media.
+ * playing and for [IDLE_GRACE_MS] after it reports idle; after that the uid has none.
  */
 internal class AudioVolumeRouting(
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     private class Entry(val pid: Int, val target: LightVolumeTarget, val idleSince: Long?)
-
-    private val lowLevelAudio = ConcurrentHashMap.newKeySet<Int>()
 
     private val entries = ConcurrentHashMap<Int, Entry>()
 
@@ -46,11 +43,6 @@ internal class AudioVolumeRouting(
         return true
     }
 
-    /** Updated before each forwarded key, so an updated tool's capabilities apply at once. */
-    fun setLowLevelAudio(uid: Int, declared: Boolean) {
-        if (declared) lowLevelAudio += uid else lowLevelAudio -= uid
-    }
-
     /**
      * Forgets [uid]'s entry unless [pid] reported it, so a restarted tool never inherits the state
      * of a process that died while playing.
@@ -59,10 +51,7 @@ internal class AudioVolumeRouting(
         entries.computeIfPresent(uid) { _, entry -> entry.takeIf { it.pid == pid } }
     }
 
-    fun targetFor(uid: Int): LightVolumeTarget? =
-        reportedTarget(uid) ?: LightVolumeTarget.Media.takeIf { uid in lowLevelAudio }
-
-    private fun reportedTarget(uid: Int): LightVolumeTarget? {
+    fun targetFor(uid: Int): LightVolumeTarget? {
         val entry = entries[uid] ?: return null
         val idleSince = entry.idleSince ?: return entry.target
         return entry.target.takeIf { clock() - idleSince < IDLE_GRACE_MS }

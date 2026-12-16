@@ -232,10 +232,6 @@ class LightSdkService : Service() {
 
             LightServiceMethod.DeviceKeyEvent -> {
                 val request = LightServiceMethod.DeviceKeyEvent.decodeRequest(payload!!)
-                LightSdkServer.audioVolumeRouting.setLowLevelAudio(
-                    callingUid,
-                    declaresLowLevelAudio(callingUid),
-                )
                 LightSdkServer.audioVolumeRouting.keyFrom(callingUid, callingPid)
                 LightSdkServer.onDeviceKeyEvent(callingUid, request)
                 LightResult.Success(
@@ -330,19 +326,6 @@ class LightSdkService : Service() {
         .getOrElse {
             Log.e(TAG, "Error handling client request:", it)
             LightResult.Error(LightResult.ErrorCode.Unknown)
-        }
-
-    @Suppress("DEPRECATION")
-    private fun declaresLowLevelAudio(uid: Int): Boolean =
-        packageManager.getPackagesForUid(uid).orEmpty().any { packageName ->
-            try {
-                packageManager
-                    .getApplicationInfo(packageName, PackageManager.GET_META_DATA)
-                    .metaData
-                    ?.getBoolean(LightConstants.CAPABILITY_LOW_LEVEL_AUDIO_MARKER) == true
-            } catch (_: PackageManager.NameNotFoundException) {
-                false
-            }
         }
 
     override fun onBind(intent: Intent?): IBinder = binder
