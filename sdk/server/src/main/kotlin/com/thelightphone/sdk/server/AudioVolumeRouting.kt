@@ -1,6 +1,7 @@
 package com.thelightphone.sdk.server
 
 import android.os.SystemClock
+import com.thelightphone.sdk.audio.LightAudioUsage
 import java.util.concurrent.ConcurrentHashMap
 
 /** The stream a tool's forwarded volume keys should adjust. */
@@ -26,9 +27,8 @@ internal class AudioVolumeRouting(
 
     /**
      * Records that [pid] of [uid] plays [usage], or that nothing plays when [usage] is null.
-     * Returns false and doesn't record anything for unknown usage values
      */
-    fun report(uid: Int, pid: Int, usage: String?): Boolean {
+    fun report(uid: Int, pid: Int, usage: LightAudioUsage?) {
         if (usage == null) {
             entries.computeIfPresent(uid) { _, entry ->
                 if (entry.pid == pid && entry.idleSince == null) {
@@ -37,11 +37,9 @@ internal class AudioVolumeRouting(
                     entry
                 }
             }
-            return true
+            return
         }
-        val target = volumeTargetForUsage(usage) ?: return false
-        entries[uid] = Entry(pid, target, idleSince = null)
-        return true
+        entries[uid] = Entry(pid, volumeTargetForUsage(usage), idleSince = null)
     }
 
     /**
@@ -64,12 +62,10 @@ internal class AudioVolumeRouting(
     }
 }
 
-/** Maps a `LightAudioUsage` name to its volume target. */
-internal fun volumeTargetForUsage(usage: String): LightVolumeTarget? =
+internal fun volumeTargetForUsage(usage: LightAudioUsage): LightVolumeTarget =
     when (usage) {
-        "Music" -> LightVolumeTarget.Media
-        "Speech" -> LightVolumeTarget.Media
-        "Alarm" -> LightVolumeTarget.Alarm
-        "VoiceCall" -> LightVolumeTarget.Call
-        else -> null
+        LightAudioUsage.Music -> LightVolumeTarget.Media
+        LightAudioUsage.Speech -> LightVolumeTarget.Media
+        LightAudioUsage.Alarm -> LightVolumeTarget.Alarm
+        LightAudioUsage.VoiceCall -> LightVolumeTarget.Call
     }

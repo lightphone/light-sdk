@@ -1,5 +1,6 @@
 package com.thelightphone.sdk.shared
 
+import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.shared.LightServiceMethod.SetRingtone.Request
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -93,6 +94,7 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
         enum class Result {
             Unknown, BlockedByServer, Granted, Denied
         }
+
         override val id = "GetPermission"
         override val requestSerializer = serializer<Request>()
         override val responseSerializer = serializer<Response>()
@@ -206,22 +208,18 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
         )
     }
 
-    /**
-     * Tells the server which usage the caller's audio plays with, or that it has none open, so
-     * volume keys it forwards adjust the matching stream. Fire-and-forget: servers without this
-     * method reject it.
-     */
+    // Tells the server the audio usage of the caller, or that it has none open,
+    // so volume keys adjust the correct stream
     object ReportAudioUsage : LightServiceMethod<ReportAudioUsage.Request, Unit> {
         override val id = "ReportAudioUsage"
         override val requestSerializer = serializer<Request>()
         override val responseSerializer = serializer<Unit>()
 
         /**
-         * @property usage a `LightAudioUsage` name: Music, Speech, Alarm or VoiceCall; null when
-         *   the caller has no audio open.
+         * @property usage the usage of the caller's audio, or null when caller has no audio playing
          */
         @Serializable
-        data class Request(val usage: String?)
+        data class Request(val usage: LightAudioUsage?)
     }
 
     /**
