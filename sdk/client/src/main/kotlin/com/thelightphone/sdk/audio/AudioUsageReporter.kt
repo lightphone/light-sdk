@@ -13,31 +13,75 @@ import kotlinx.coroutines.launch
 
 /**
  * Tells the server which usage this process's audio plays with, so the volume keys the tool
- * forwards adjust that stream. Sends only when the usage changes, latest first; failures,
- * including hosts too old to know the method, are logged and dropped.
+ * forwards adjust that stream, and when none is open, so the server can let them go back to the
+ * host's rules.
+ *
+ * Each SDK audio object holds an [AudioUsageLifetime]. The process reports the usage of the
+ * lifetime activated most recently that is still active, or null when none is. Sends only when
+ * that changes, latest first; failures, including hosts too old to know the method, are logged
+ * and dropped.
  */
 internal class AudioUsageReporter(
     scope: CoroutineScope,
-    private val send: suspend (LightAudioUsage) -> Unit,
+    private val send: suspend (LightAudioUsage?) -> Unit,
     private val logFailure: (String, Throwable) -> Unit = { message, error -> Log.d(TAG, message, error) },
 ) {
-    private val usage = MutableStateFlow<LightAudioUsage?>(null)
+    private data class Report(val usage: LightAudioUsage?)
+
+    /** Active lifetimes in activation order, oldest first. */
+    private val active = LinkedHashMap<Lifetime, LightAudioUsage>()
+    private val report = MutableStateFlow<Report?>(null)
 
     init {
         scope.launch {
-            usage.filterNotNull().collect { latest ->
+            report.filterNotNull().collect { latest ->
                 try {
-                    send(latest)
+                    send(latest.usage)
                 } catch (error: Exception) {
-                    logFailure("Reporting audio usage $latest failed", error)
+                    logFailure("Reporting audio usage ${latest.usage} failed", error)
                 }
             }
         }
     }
 
-    fun report(latest: LightAudioUsage) {
-        usage.value = latest
+    /** Starts an inactive lifetime for one audio object. */
+    fun open(): AudioUsageLifetime = Lifetime()
+
+    private fun update(change: MutableMap<Lifetime, LightAudioUsage>.() -> Unit) = synchronized(active) {
+        active.change()
+        val current = active.values.lastOrNull()
+        // Nothing to retract before the first report.
+        if (current != null || report.value != null) report.value = Report(current)
     }
+
+    private inner class Lifetime : AudioUsageLifetime {
+        private var closed = false
+
+        override fun activate(usage: LightAudioUsage) = update {
+            if (closed) return@update
+            remove(this@Lifetime)
+            put(this@Lifetime, usage)
+        }
+
+        override fun deactivate() = update { remove(this@Lifetime) }
+
+        override fun close() = update {
+            closed = true
+            remove(this@Lifetime)
+        }
+    }
+}
+
+/** One SDK audio object's claim on the volume keys. Safe to call from any thread. */
+internal interface AudioUsageLifetime {
+    /** Marks the audio as playing [usage], making it the newest active lifetime. */
+    fun activate(usage: LightAudioUsage)
+
+    /** Marks the audio as no longer playing. */
+    fun deactivate()
+
+    /** Deactivates for good; later [activate] calls are ignored. Idempotent. */
+    fun close()
 }
 
 internal val audioUsageReporter = AudioUsageReporter(
@@ -45,7 +89,7 @@ internal val audioUsageReporter = AudioUsageReporter(
     send = { usage ->
         callRemoteServiceMethod(
             LightServiceMethod.ReportAudioUsage,
-            LightServiceMethod.ReportAudioUsage.Request(usage.name),
+            LightServiceMethod.ReportAudioUsage.Request(usage?.name),
         ).error?.let { Log.d(TAG, "Server did not take audio usage $usage: $it") }
     },
 )
