@@ -112,6 +112,9 @@ class LightSdkPlugin : Plugin<Project> {
             "androidx.room:room-compiler",
         )
 
+        /** Where [applyToolMetadata] leaves the declared capabilities for the source check. */
+        private const val CAPABILITIES_EXTRA = "lightSdk.capabilities"
+
         val BLOCKED_IMPORTS = listOf(
             "android.app.",
             "android.content.Context",
@@ -219,8 +222,12 @@ class LightSdkPlugin : Plugin<Project> {
          * Pure-function form of the per-line source check. Returns one
          * violation message per problem found in the line.
          */
-        fun findSourceLineViolations(line: String): List<String> {
+        fun findSourceLineViolations(
+            line: String,
+            capabilities: Collection<String> = emptySet(),
+        ): List<String> {
             val violations = mutableListOf<String>()
+            val lowLevelAudio = LightToolPolicy.LOW_LEVEL_AUDIO in capabilities
             line.split(';').forEach { statement ->
                 val trimmed = statement.trim()
                 if (trimmed.startsWith("import ")) {
@@ -230,6 +237,7 @@ class LightSdkPlugin : Plugin<Project> {
                             violations.add("blocked import '$importPath'")
                         }
                     }
+                    violations += audioImportViolations(importPath, lowLevelAudio)
                     return@forEach
                 }
                 if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) return@forEach
@@ -238,8 +246,58 @@ class LightSdkPlugin : Plugin<Project> {
                         violations.add(msg)
                     }
                 }
+                AUDIO_CODE_PATTERNS.forEach { (regex, msg) ->
+                    if (regex.containsMatchIn(statement)) violations.add(msg)
+                }
+                if (!lowLevelAudio && QUALIFIED_AUDIO_TRACK.containsMatchIn(statement)) {
+                    violations.add(LOW_LEVEL_AUDIO_REQUIRED)
+                }
             }
             return violations
+        }
+
+        private const val LOW_LEVEL_AUDIO_REQUIRED =
+            "AudioTrack requires capabilities = [\"low-level-audio\"] in lighttool.toml; " +
+                "build it with lightContext.buildAudioTrack { }, so the volume keys adjust its stream"
+
+        private const val BUILD_AUDIO_TRACK =
+            "Constructing AudioTrack is not allowed — use lightContext.buildAudioTrack { } " +
+                "with capabilities = [\"low-level-audio\"]"
+
+        /** Platform players the SDK replaces, blocked for every tool. */
+        private val BLOCKED_AUDIO_CLASSES = mapOf(
+            "MediaPlayer" to "use LightAudioPlayer",
+            "SoundPool" to "use LightAudioVoice or buildAudioTrack",
+            "ToneGenerator" to "use LightAudioVoice or buildAudioTrack",
+            "JetPlayer" to "use LightAudioPlayer or buildAudioTrack",
+        )
+
+        private val QUALIFIED_AUDIO_TRACK = Regex("""\bandroid\s*\.\s*media\s*\.\s*AudioTrack\b""")
+
+        private val AUDIO_CODE_PATTERNS: List<Pair<Regex, String>> =
+            listOf(
+                Regex("""\bAudioTrack\s*\.\s*Builder\s*\(""") to BUILD_AUDIO_TRACK,
+                Regex("""\bAudioTrack\s*\(""") to BUILD_AUDIO_TRACK,
+            ) + BLOCKED_AUDIO_CLASSES.map { (name, fix) ->
+                Regex("""\bandroid\s*\.\s*media\s*\.\s*$name\b""") to "$name is not allowed — $fix"
+            }
+
+        private fun audioImportViolations(importPath: String, lowLevelAudio: Boolean): List<String> {
+            val path = importPath.substringBefore(" as ").trim()
+            val aliased = " as " in importPath
+            return buildList {
+                if (path == "android.media.*") {
+                    add("blocked import '$importPath' — import the android.media classes you use")
+                }
+                BLOCKED_AUDIO_CLASSES.forEach { (name, fix) ->
+                    if (path == "android.media.$name" || path.startsWith("android.media.$name.")) {
+                        add("blocked import '$importPath' — $name is not allowed, $fix")
+                    }
+                }
+                val audioTrack = path == "android.media.AudioTrack" || path.startsWith("android.media.AudioTrack.")
+                if (audioTrack && !lowLevelAudio) add(LOW_LEVEL_AUDIO_REQUIRED)
+                if (audioTrack && aliased) add("blocked import '$importPath' — AudioTrack may not be aliased")
+            }
         }
 
         /**
@@ -311,6 +369,8 @@ class LightSdkPlugin : Plugin<Project> {
                         "Change it in lighttool.toml (e.g. com.example.mytool) before registering your tool."
             )
         }
+
+        project.extensions.extraProperties[CAPABILITIES_EXTRA] = metadata.capabilities
 
         metadata.capabilities
             .flatMap { LightToolPolicy.CAPABILITY_IMPLIED_DEPENDENCIES[it].orEmpty() }
@@ -444,13 +504,16 @@ class LightSdkPlugin : Plugin<Project> {
 
         val srcDirs = project.projectDir.resolve("src")
         if (!srcDirs.exists()) return
+        @Suppress("UNCHECKED_CAST")
+        val capabilities = project.extensions.extraProperties.properties[CAPABILITIES_EXTRA]
+            as? List<String> ?: emptyList()
 
         srcDirs.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val relativePath = file.relativeTo(project.projectDir).path
                 file.readLines().forEachIndexed { index, line ->
-                    findSourceLineViolations(line).forEach { msg ->
+                    findSourceLineViolations(line, capabilities).forEach { msg ->
                         violations.add("  $relativePath:${index + 1}: $msg")
                     }
                 }

@@ -61,6 +61,20 @@ capabilities = ["audio-dash"]
 
 `audio-dash` adds the media3 DASH source to your tool's dependencies, at the media3 version the SDK is built against. It is a capability rather than a dependency you declare because every tool would otherwise carry a format almost none of them play.
 
+A tool that renders its own audio uses:
+
+```toml
+[tool]
+capabilities = ["low-level-audio"]
+```
+
+`low-level-audio` allows `android.media.AudioTrack` in the tool's sources, for
+the constants used when configuring `buildAudioTrack`, and generates the SDK
+marker that `buildAudioTrack` checks. The capability does not change which
+stream the volume keys adjust; that follows the audio the tool has open. Without the capability, `AudioTrack` fails the build. Constructing a
+track directly, and `MediaPlayer`, `SoundPool`, `ToneGenerator` and `JetPlayer`,
+fail it with or without the capability.
+
 A tool that syncs with a server on the user's own network uses:
 
 ```toml
