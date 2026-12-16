@@ -346,6 +346,15 @@ sealed interface LightAudioSource {
     data class UrlSource(val url: String) : LightAudioSource
 }
 
+/** How a detached player uses live metadata in the system's now-playing display. */
+enum class LightStreamDisplay {
+    /** Use the item's authored title and artist. */
+    Off,
+
+    /** Use the whole nonblank ICY title, keeping the item's artist. A blank restores the title. */
+    IcyTitle,
+}
+
 /**
  * One player queue entry.
  *
