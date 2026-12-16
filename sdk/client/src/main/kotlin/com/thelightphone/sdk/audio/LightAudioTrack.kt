@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * track and the volume keys agree on its stream.
  *
  * Requires `capabilities = ["low-level-audio"]` in lighttool.toml. Call [LightAudioTrack.release]
- * when done.
+ * when done; until then the volume keys the tool forwards adjust [usage]'s stream.
  *
  * @throws LightAudioTrackException when the capability is missing or the platform rejects the
  *   configuration
@@ -140,6 +140,7 @@ class LightAudioTrack internal constructor(
         track.stop()
         settle()
         released = true
+        usageLifetime.close()
         track.release()
     }
 
