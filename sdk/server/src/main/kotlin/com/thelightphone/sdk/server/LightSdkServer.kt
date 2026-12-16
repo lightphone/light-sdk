@@ -40,7 +40,8 @@ object LightSdkServer {
     var trustStore: TrustStore = UnavailableTrustStore
 
     /** The host may configure a verifier, trust state source, and admission store at startup. */
-    @Volatile var toolTrustRuntime: ToolTrustEvaluation = UnavailableToolTrustEvaluation
+    @Volatile
+    var toolTrustRuntime: ToolTrustEvaluation = UnavailableToolTrustEvaluation
 
     /** Evaluates [meta] at [level] through [toolTrustRuntime]. */
     fun evaluateTool(level: ClientFilterLevel, meta: ApkMetadata): ToolEvaluation =
@@ -73,7 +74,9 @@ object LightSdkServer {
 
     val clientAuthorizations = SdkClientAuthorizations()
     val toolResources = ToolResourceRegistry()
-    @Volatile internal var toolEnforcement: ToolEnforcement = NoToolEnforcement
+
+    @Volatile
+    internal var toolEnforcement: ToolEnforcement = NoToolEnforcement
 
     var onRevokeToolResources: (Context, String) -> Unit = { _, _ ->
         error("Host resource cleanup is not configured")
@@ -87,7 +90,7 @@ object LightSdkServer {
     /** An allowed evaluation still needs a permit from the configured enforcement policy. */
     private fun enforcementAllows(result: ToolEvaluation, packageName: String): Boolean =
         result.decision == LightInstallDecision.Allow &&
-            toolEnforcement.permitsAccess(packageName, result)
+                toolEnforcement.permitsAccess(packageName, result)
 
     private const val TAG = "LightSdkServer"
     const val SCREEN_OFF_FLAG = "SCREEN_OFF"
@@ -180,7 +183,7 @@ object LightSdkServer {
                         packageManager.getPackageInfo(
                             packageName,
                             PackageManager.GET_PERMISSIONS or
-                                PackageManager.GET_SIGNING_CERTIFICATES,
+                                    PackageManager.GET_SIGNING_CERTIFICATES,
                         )
                 } catch (e: PackageManager.NameNotFoundException) {
                     Log.e(TAG, "Could not find SDK package", e)
@@ -247,7 +250,7 @@ object LightSdkServer {
      * Settable from enclosing application!! May be run on any thread
      */
     var customServiceMethodResolver:
-        (callingId: Int, methodId: String, payload: String?) -> LightResult<String> =
+                (callingId: Int, methodId: String, payload: String?) -> LightResult<String> =
         { callingId, methodId, payload ->
             Log.e(TAG, "Service method $methodId not found!")
             LightResult.Error(LightResult.ErrorCode.Unknown, "unknown method: $methodId")
@@ -259,10 +262,18 @@ object LightSdkServer {
      * Settable from enclosing application!! May be run on any thread
      */
     var onDeviceKeyEvent:
-        (callingUid: Int, event: LightServiceMethod.DeviceKeyEvent.Request) -> Unit =
+                (callingUid: Int, event: LightServiceMethod.DeviceKeyEvent.Request) -> Unit =
         { _, event ->
             Log.w(TAG, "Unhandled device key event: $event")
         }
+
+    internal val audioVolumeRouting = AudioVolumeRouting()
+
+    /**
+     * The volume stream that should be adjusted by keys forwarded by a [callingUid].
+     */
+    fun volumeTargetFor(callingUid: Int): LightVolumeTarget? =
+        audioVolumeRouting.targetFor(callingUid)
 
     /**
      * Open the phone dialer for [phoneNumber]
@@ -279,7 +290,7 @@ object LightSdkServer {
      * Settable from enclosing application!! May be run on any thread
      */
     var onGetCurrentLocation:
-        (callingUid: Int) -> LightResult<LightServiceMethod.GetCurrentLocation.Response> =
+                (callingUid: Int) -> LightResult<LightServiceMethod.GetCurrentLocation.Response> =
         { _ ->
             Log.e(TAG, "GetCurrentLocation not configured by server")
             LightResult.Error(LightResult.ErrorCode.Unknown, "GetCurrentLocation not configured")
@@ -291,7 +302,7 @@ object LightSdkServer {
      * Settable from enclosing application!! May be run on any thread
      */
     var onGetDefaultLocation:
-        (callingUid: Int) -> LightResult<LightServiceMethod.GetDefaultLocation.Response> =
+                (callingUid: Int) -> LightResult<LightServiceMethod.GetDefaultLocation.Response> =
         { _ ->
             Log.e(TAG, "GetDefaultLocation not configured by server")
             LightResult.Error(LightResult.ErrorCode.Unknown, "GetDefaultLocation not configured")
@@ -355,16 +366,16 @@ object LightSdkServer {
         { _, permissionName ->
             // default grantable permissions; enclosing app may override
             setOf(
-                    Manifest.permission.CAMERA,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                    Manifest.permission.READ_MEDIA_AUDIO,
-                    Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VIDEO,
-                    Manifest.permission.READ_CONTACTS,
-                    Manifest.permission.RECORD_AUDIO,
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                )
+                Manifest.permission.CAMERA,
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            )
                 .contains(permissionName)
         }
 
@@ -463,7 +474,7 @@ object LightSdkServer {
     var permissionActivity: Class<out Activity>? = null
 
     var grantPermission:
-        (context: Context, packageName: String, permission: String) -> Result<Unit> =
+                (context: Context, packageName: String, permission: String) -> Result<Unit> =
         { context, packageName, permission ->
             runCatching {
                 // Fine for emulator, can avoid reflection on real system apps
@@ -512,8 +523,8 @@ object LightSdkServer {
                     val alertingTool = LightNotificationListenerService.latestAlertingTool()
                     if (
                         alertingTool != null &&
-                            settings.forceFocusLevel != ForceFocusLevel.Never &&
-                            isPackageAllowed(settings.clientFilterLevel, context, alertingTool)
+                        settings.forceFocusLevel != ForceFocusLevel.Never &&
+                        isPackageAllowed(settings.clientFilterLevel, context, alertingTool)
                     ) {
                         LightNotificationListenerService.resurface(context, alertingTool)
                         return

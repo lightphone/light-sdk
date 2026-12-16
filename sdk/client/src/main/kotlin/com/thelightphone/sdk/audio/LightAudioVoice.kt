@@ -12,6 +12,9 @@ import android.util.Log
  *
  * Only one buffer sounds at a time; [play] re-triggers the voice. For polyphony,
  * create several voices and play across them so the platform can mix the tracks.
+ *
+ * While the voice exists, even between plays, the volume keys the tool forwards adjust its
+ * usage's stream; [release] it when the screen that plays it goes away.
  */
 class LightAudioVoice internal constructor(
     context: Context,
@@ -33,6 +36,7 @@ class LightAudioVoice internal constructor(
     private var track: AudioTrack? = null
     private var trackFrames = 0
     private var released = false
+    private val usageLifetime = audioUsageReporter.open().apply { activate(usage) }
 
     /**
      * Play [pcm] as mono 16-bit audio at the voice's sample rate, re-triggering
@@ -48,7 +52,6 @@ class LightAudioVoice internal constructor(
             Log.e(TAG, "Audio focus request denied")
             return
         }
-
         val audioTrack = obtainTrack(pcm.size) ?: run {
             focus.abandon()
             return
@@ -80,6 +83,7 @@ class LightAudioVoice internal constructor(
     fun release() {
         if (released) return
         released = true
+        usageLifetime.close()
         stop()
         track?.release()
         track = null

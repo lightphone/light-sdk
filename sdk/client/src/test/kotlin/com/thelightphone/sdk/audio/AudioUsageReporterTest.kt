@@ -1,0 +1,120 @@
+package com.thelightphone.sdk.audio
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class AudioUsageReporterTest {
+    private fun reporterTest(
+        send: (LightAudioUsage?) -> Unit = {},
+        logFailure: (String, Throwable) -> Unit = { _, _ -> },
+        body: suspend (AudioUsageReporter, MutableList<LightAudioUsage?>) -> Unit,
+    ) = runBlocking {
+        val sent = mutableListOf<LightAudioUsage?>()
+        val scope = CoroutineScope(coroutineContext + Job(coroutineContext[Job]))
+        val reporter = AudioUsageReporter(scope, send = { send(it); sent += it }, logFailure = logFailure)
+        yield()
+        body(reporter, sent)
+        scope.cancel()
+    }
+
+    @Test
+    fun sendsOnlyWhenTheReportedUsageChanges() = reporterTest { reporter, sent ->
+        val lifetime = reporter.open()
+        lifetime.activate(LightAudioUsage.Music)
+        yield()
+        lifetime.activate(LightAudioUsage.Music)
+        yield()
+        lifetime.activate(LightAudioUsage.Alarm)
+        yield()
+
+        assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Music, LightAudioUsage.Alarm), sent)
+    }
+
+    @Test
+    fun reportsIdleWhenTheLastActiveLifetimeEnds() = reporterTest { reporter, sent ->
+        val voice = reporter.open()
+        val player = reporter.open()
+        voice.activate(LightAudioUsage.Music)
+        yield()
+        player.activate(LightAudioUsage.Music)
+        player.deactivate()
+        yield()
+        voice.close()
+        yield()
+
+        assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Music, null), sent)
+    }
+
+    @Test
+    fun theNewestActiveLifetimeWinsAndTheNextTakesOverWhenItEnds() = reporterTest { reporter, sent ->
+        val alarm = reporter.open()
+        val music = reporter.open()
+        alarm.activate(LightAudioUsage.Alarm)
+        yield()
+        music.activate(LightAudioUsage.Music)
+        yield()
+        music.deactivate()
+        yield()
+        music.activate(LightAudioUsage.Music)
+        yield()
+        alarm.activate(LightAudioUsage.Alarm)
+        yield()
+
+        assertEquals(
+            listOf<LightAudioUsage?>(
+                LightAudioUsage.Alarm,
+                LightAudioUsage.Music,
+                LightAudioUsage.Alarm,
+                LightAudioUsage.Music,
+                LightAudioUsage.Alarm,
+            ),
+            sent,
+        )
+    }
+
+    @Test
+    fun nothingIsSentBeforeAnyAudioIsActive() = reporterTest { reporter, sent ->
+        val lifetime = reporter.open()
+        lifetime.deactivate()
+        lifetime.close()
+        yield()
+
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun aClosedLifetimeIgnoresActivation() = reporterTest { reporter, sent ->
+        val lifetime = reporter.open()
+        lifetime.activate(LightAudioUsage.Speech)
+        yield()
+        lifetime.close()
+        yield()
+        lifetime.activate(LightAudioUsage.Speech)
+        yield()
+
+        assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Speech, null), sent)
+    }
+
+    @Test
+    fun aFailedSendIsDroppedAndLaterReportsStillGoOut() {
+        val failures = mutableListOf<String>()
+        reporterTest(
+            send = { if (it == LightAudioUsage.Speech) error("unknown method") },
+            logFailure = { message, _ -> failures += message },
+        ) { reporter, sent ->
+            val lifetime = reporter.open()
+            lifetime.activate(LightAudioUsage.Speech)
+            yield()
+            lifetime.activate(LightAudioUsage.Alarm)
+            yield()
+
+            assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Alarm), sent)
+            assertEquals(1, failures.size)
+        }
+    }
+}

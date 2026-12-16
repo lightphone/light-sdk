@@ -203,7 +203,7 @@ class EmulatorApplication : Application(), Configuration.Provider {
             }
             onRevokeToolUid = EmulatorLocationHelper::revokeUid
             permissionActivity = LightSdkPermissionActivity::class.java
-            onDeviceKeyEvent = { _, request -> handleDeviceKeyEvent(request) }
+            onDeviceKeyEvent = { callingUid, request -> handleDeviceKeyEvent(callingUid, request) }
             getKeyboardPackage = ::installedLp3Keyboard
             // emulator is running on local device, automatically approve network
             isNetworkApprovedForToolManager = { true }
@@ -374,8 +374,11 @@ class EmulatorApplication : Application(), Configuration.Provider {
         }
     }
 
-    private fun handleDeviceKeyEvent(request: LightServiceMethod.DeviceKeyEvent.Request) {
-        deviceKeyHandler.onDeviceKeyEventRequest(request)?.let { modal ->
+    private fun handleDeviceKeyEvent(
+        callingUid: Int,
+        request: LightServiceMethod.DeviceKeyEvent.Request,
+    ) {
+        deviceKeyHandler.onDeviceKeyEventRequest(callingUid, request)?.let { modal ->
             // when the server is done handling the key press, server should re-foreground
             // the app that sent it, if desired
             fun relaunchSender() {

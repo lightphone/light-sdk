@@ -63,6 +63,7 @@ class LightSdkService : Service() {
                         val payload = data.readString()
                         val token = data.readString()
                         val callingUid = getCallingUid()
+                        val callingPid = getCallingPid()
                         val isGetToken = methodId == LightServiceMethod.GetToken.id
                         if (isGetToken) {
                             if (!verifyCallerIsInstalledClient(callingUid)) {
@@ -94,7 +95,7 @@ class LightSdkService : Service() {
 
                         val result =
                             if (methodId != null) {
-                                runCatching { handleRequest(callingUid, methodId, payload) }
+                                runCatching { handleRequest(callingUid, callingPid, methodId, payload) }
                                     .getOrElse {
                                         Log.e(TAG, "Error handling request: $methodId", it)
                                         LightResult.Error(LightResult.ErrorCode.Unknown)
@@ -126,6 +127,7 @@ class LightSdkService : Service() {
 
     private fun handleRequest(
         callingUid: Int,
+        callingPid: Int,
         methodId: String,
         payload: String?,
     ): LightResult<String> = runCatching {
@@ -230,6 +232,7 @@ class LightSdkService : Service() {
 
             LightServiceMethod.DeviceKeyEvent -> {
                 val request = LightServiceMethod.DeviceKeyEvent.decodeRequest(payload!!)
+                LightSdkServer.audioVolumeRouting.keyFrom(callingUid, callingPid)
                 LightSdkServer.onDeviceKeyEvent(callingUid, request)
                 LightResult.Success(
                     LightServiceMethod.DeviceKeyEvent.encodeResponse(Unit),
@@ -299,6 +302,12 @@ class LightSdkService : Service() {
                 LightResult.Success(
                     LightServiceMethod.GetKeyboardPackage.encodeResponse(response),
                 )
+            }
+
+            LightServiceMethod.ReportAudioUsage -> {
+                val request = LightServiceMethod.ReportAudioUsage.decodeRequest(payload!!)
+                LightSdkServer.audioVolumeRouting.report(callingUid, callingPid, request.usage)
+                LightResult.Success(LightServiceMethod.ReportAudioUsage.encodeResponse(Unit))
             }
 
             null,
