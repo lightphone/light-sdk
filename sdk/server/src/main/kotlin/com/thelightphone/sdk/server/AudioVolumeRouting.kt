@@ -13,8 +13,9 @@ enum class LightVolumeTarget {
 }
 
 /**
- * Tracks the audio each tool uid has open. A uid's target holds while its process reports audio
- * playing and for [IDLE_GRACE_MS] after it reports idle; after that the uid has none.
+ * Tracks the audio each tool uid has open.
+ * A volume target is held while its process reports audio playing,
+ * and for [IDLE_GRACE_MS] after it reports idle.
  */
 internal class AudioVolumeRouting(
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
@@ -25,7 +26,7 @@ internal class AudioVolumeRouting(
 
     /**
      * Records that [pid] of [uid] plays [usage], or that nothing plays when [usage] is null.
-     * Returns false, recording nothing, for a usage it doesn't know.
+     * Returns false and doesn't record anything for unknown usage values
      */
     fun report(uid: Int, pid: Int, usage: String?): Boolean {
         if (usage == null) {
@@ -44,8 +45,8 @@ internal class AudioVolumeRouting(
     }
 
     /**
-     * Forgets [uid]'s entry unless [pid] reported it, so a restarted tool never inherits the state
-     * of a process that died while playing.
+     * Forgets [uid]'s entry unless [pid] reported it,
+     * so a restarted tool never inherits the state of a process that died while playing.
      */
     fun keyFrom(uid: Int, pid: Int) {
         entries.computeIfPresent(uid) { _, entry -> entry.takeIf { it.pid == pid } }
@@ -66,7 +67,7 @@ internal class AudioVolumeRouting(
 /** Maps a `LightAudioUsage` name to its volume target. */
 internal fun volumeTargetForUsage(usage: String): LightVolumeTarget? =
     when (usage) {
-        "Music",
+        "Music" -> LightVolumeTarget.Media
         "Speech" -> LightVolumeTarget.Media
         "Alarm" -> LightVolumeTarget.Alarm
         "VoiceCall" -> LightVolumeTarget.Call

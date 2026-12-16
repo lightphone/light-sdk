@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
- * Tells the server which usage this process's audio plays with, so the volume keys the tool
- * forwards adjust that stream, and when none is open, so the server can let them go back to the
- * host's rules.
+ * Tells the server the audio usage for this process, so that the volume keys can adjust the
+ * correct stream (media/ringer/alarm/call).
+ * Also allows reporting when no audio is used, so the server can fallback to the host rules.
  *
  * Each SDK audio object holds an [AudioUsageLifetime]. The process reports the usage of the
  * lifetime activated most recently that is still active, or null when none is. Sends only when
@@ -51,7 +51,9 @@ internal class AudioUsageReporter(
         active.change()
         val current = active.values.lastOrNull()
         // Nothing to retract before the first report.
-        if (current != null || report.value != null) report.value = Report(current)
+        if (current != null || report.value != null) {
+            report.value = Report(current)
+        }
     }
 
     private inner class Lifetime : AudioUsageLifetime {
@@ -72,7 +74,7 @@ internal class AudioUsageReporter(
     }
 }
 
-/** One SDK audio object's claim on the volume keys. Safe to call from any thread. */
+/** One claim on the volume keys. Safe to call from any thread. */
 internal interface AudioUsageLifetime {
     /** Marks the audio as playing [usage], making it the newest active lifetime. */
     fun activate(usage: LightAudioUsage)
