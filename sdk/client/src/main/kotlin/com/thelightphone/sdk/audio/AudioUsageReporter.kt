@@ -91,7 +91,7 @@ internal val audioUsageReporter = AudioUsageReporter(
     send = { usage ->
         callRemoteServiceMethod(
             LightServiceMethod.ReportAudioUsage,
-            LightServiceMethod.ReportAudioUsage.Request(usage?.name),
+            LightServiceMethod.ReportAudioUsage.Request(usage),
         ).error?.let { Log.d(TAG, "Server did not take audio usage $usage: $it") }
     },
 )
