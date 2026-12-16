@@ -274,6 +274,15 @@ object LightSdkServer {
     }
 
     /**
+     * Opens LightOS on the Bluetooth settings screen
+     *
+     * Settable from enclosing application!! May be run on any thread
+     */
+    var onOpenBluetoothSettings: (callingUid: Int) -> Unit = {
+        Log.e(TAG, "OpenBluetoothSettings not configured by server")
+    }
+
+    /**
      * Return the best current location fix available to the server, or empty coordinates
      *
      * Settable from enclosing application!! May be run on any thread
