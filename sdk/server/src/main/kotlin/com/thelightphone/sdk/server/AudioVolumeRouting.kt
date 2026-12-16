@@ -1,5 +1,6 @@
 package com.thelightphone.sdk.server
 
+import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
 
 /** The stream a tool's forwarded volume keys should adjust. */
@@ -12,20 +13,54 @@ enum class LightVolumeTarget {
 }
 
 /**
- * Remembers the audio usage each tool uid last reported. Entries outlive the audio that reported
- * them, so keys forwarded while the tool is idle stay on the same stream.
+ * Tracks the audio each tool uid has open. A uid's target holds while its process reports audio
+ * playing and for [IDLE_GRACE_MS] after it reports idle; after that the uid has none.
  */
-internal class AudioVolumeRouting {
-    private val targets = ConcurrentHashMap<Int, LightVolumeTarget>()
+internal class AudioVolumeRouting(
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    private class Entry(val pid: Int, val target: LightVolumeTarget, val idleSince: Long?)
 
-    /** Records [usage] for [uid]; returns false, recording nothing, for a usage it doesn't know. */
-    fun report(uid: Int, usage: String): Boolean {
+    private val entries = ConcurrentHashMap<Int, Entry>()
+
+    /**
+     * Records that [pid] of [uid] plays [usage], or that nothing plays when [usage] is null.
+     * Returns false, recording nothing, for a usage it doesn't know.
+     */
+    fun report(uid: Int, pid: Int, usage: String?): Boolean {
+        if (usage == null) {
+            entries.computeIfPresent(uid) { _, entry ->
+                if (entry.pid == pid && entry.idleSince == null) {
+                    Entry(entry.pid, entry.target, clock())
+                } else {
+                    entry
+                }
+            }
+            return true
+        }
         val target = volumeTargetForUsage(usage) ?: return false
-        targets[uid] = target
+        entries[uid] = Entry(pid, target, idleSince = null)
         return true
     }
 
-    fun targetFor(uid: Int): LightVolumeTarget? = targets[uid]
+    /**
+     * Forgets [uid]'s entry unless [pid] reported it, so a restarted tool never inherits the state
+     * of a process that died while playing.
+     */
+    fun keyFrom(uid: Int, pid: Int) {
+        entries.computeIfPresent(uid) { _, entry -> entry.takeIf { it.pid == pid } }
+    }
+
+    fun targetFor(uid: Int): LightVolumeTarget? {
+        val entry = entries[uid] ?: return null
+        val idleSince = entry.idleSince ?: return entry.target
+        return entry.target.takeIf { clock() - idleSince < IDLE_GRACE_MS }
+    }
+
+    companion object {
+        /** Matches LightOS's grace for platform media sessions that stop playing. */
+        const val IDLE_GRACE_MS = 5_000L
+    }
 }
 
 /** Maps a `LightAudioUsage` name to its volume target. */
