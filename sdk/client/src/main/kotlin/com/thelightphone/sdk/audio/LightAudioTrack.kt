@@ -42,7 +42,6 @@ fun SealedLightContext.buildAudioTrack(
         track.release()
         throw LightAudioTrackException(problem)
     }
-    audioUsageReporter.report(usage)
     return LightAudioTrack(track, context, usage)
 }
 
@@ -60,6 +59,7 @@ class LightAudioTrack internal constructor(
 ) {
     private val _playing = MutableStateFlow(false)
     private var released = false
+    private val usageLifetime = audioUsageReporter.open().apply { activate(usage) }
     private val focus = AudioFocusHelper(
         context = context,
         usage = usage,
@@ -107,7 +107,7 @@ class LightAudioTrack internal constructor(
     fun play(): Boolean {
         check(!released) { "LightAudioTrack was released" }
         if (!focus.request()) return false
-        audioUsageReporter.report(usage)
+        usageLifetime.activate(usage)
         track.play()
         _playing.value = true
         return true

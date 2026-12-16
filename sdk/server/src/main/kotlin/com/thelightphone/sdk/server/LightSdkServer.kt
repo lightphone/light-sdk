@@ -267,9 +267,10 @@ object LightSdkServer {
     internal val audioVolumeRouting = AudioVolumeRouting()
 
     /**
-     * The stream volume keys forwarded by [callingUid] should adjust: from the audio usage its
-     * tool last reported, else media when the tool declares `low-level-audio`, else null to leave
-     * the choice to the host. Hosts apply their own in-call rule first.
+     * The stream volume keys forwarded by [callingUid] should adjust: the usage of the audio its
+     * tool has open, kept for 5 s after that audio ends, else media when the tool declares
+     * `low-level-audio`, else null to leave the choice to the host. Hosts apply their own in-call
+     * rule first.
      */
     fun volumeTargetFor(callingUid: Int): LightVolumeTarget? =
         audioVolumeRouting.targetFor(callingUid)

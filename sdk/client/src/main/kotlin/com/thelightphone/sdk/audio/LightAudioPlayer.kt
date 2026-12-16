@@ -105,8 +105,10 @@ class LightAudioPlayer internal constructor(
     /** Connection and command-acceptance lifecycle of this player. */
     val availability: StateFlow<LightAudioPlayerAvailability> = commands.availability
 
+    /** Holds the volume keys on this player's usage while it plays. */
+    private val usageLifetime = audioUsageReporter.open()
+
     init {
-        audioUsageReporter.report(spec.usage)
         when (spec.playback) {
             LightAudioPlayback.Attached -> {
                 val attached = buildSdkExoPlayer(context, spec.usage, spec.cache)
@@ -132,6 +134,7 @@ class LightAudioPlayer internal constructor(
                 } else {
                     connectedPlayer.currentMediaItemIndex
                 }
+                if (connectedPlayer.isPlaying) usageLifetime.activate(connectedPlayer.playingUsage())
             }
 
             // Editing the queue can move the current item without transitioning to
@@ -144,9 +147,10 @@ class LightAudioPlayer internal constructor(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
                 if (isPlaying) {
-                    audioUsageReporter.report(connectedPlayer.currentMediaItem?.itemUsage() ?: usage)
+                    usageLifetime.activate(connectedPlayer.playingUsage())
                     startPositionUpdates()
                 } else {
+                    usageLifetime.deactivate()
                     stopPositionUpdates()
                     updatePosition(connectedPlayer)
                 }
@@ -192,7 +196,7 @@ class LightAudioPlayer internal constructor(
             _streamMetadata.value = connectedPlayer.sessionExtras.toLightStreamMetadata()
         }
         if (state.isPlaying) {
-            audioUsageReporter.report(connectedPlayer.currentMediaItem?.itemUsage() ?: usage)
+            usageLifetime.activate(connectedPlayer.playingUsage())
             startPositionUpdates()
         } else {
             stopPositionUpdates()
@@ -483,6 +487,7 @@ class LightAudioPlayer internal constructor(
     fun release() {
         if (released) return
         released = true
+        usageLifetime.close()
         stopPositionUpdates()
         mediaVolume.release()
         commands.release()
@@ -496,6 +501,8 @@ class LightAudioPlayer internal constructor(
             onRelease()
         }
     }
+
+    private fun Player.playingUsage(): LightAudioUsage = effectiveUsage(currentMediaItem?.itemUsage(), usage)
 
     private fun startPositionUpdates() {
         if (positionJob?.isActive == true) return
