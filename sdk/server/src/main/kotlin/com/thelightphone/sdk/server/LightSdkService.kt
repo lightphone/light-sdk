@@ -251,6 +251,13 @@ class LightSdkService : Service() {
                 )
             }
 
+            LightServiceMethod.OpenBluetoothSettings -> {
+                LightSdkServer.onOpenBluetoothSettings(callingUid)
+                LightResult.Success(
+                    LightServiceMethod.OpenBluetoothSettings.encodeResponse(Unit),
+                )
+            }
+
             LightServiceMethod.GetCurrentLocation -> {
                 when (val result = LightSdkServer.onGetCurrentLocation(callingUid)) {
                     is LightResult.Success ->

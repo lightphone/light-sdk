@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ enum class EmulatorSettingsNav {
     Keyboard,
     ForceFocus,
     Notifications,
+    Bluetooth,
     HomeScreen,
     Backups,
 }
@@ -76,6 +78,7 @@ fun EmulatorSettings(
     onRootBackPressed: () -> Unit,
 ) {
     var nav by remember { mutableStateOf(startingNav.startingScreen) }
+    LaunchedEffect(startingNav.startingScreen) { nav = startingNav.startingScreen }
     var trustOnRestart by remember(toolTrustOnRestart) { mutableStateOf(toolTrustOnRestart) }
     val subscreenBackPressed = startingNav.backButtonOverride ?: { nav = EmulatorSettingsNav.Root }
     val rowPadding = Modifier.padding(1f.gridUnitsAsDp())
@@ -156,6 +159,13 @@ fun EmulatorSettings(
                     }
                     Row(
                         Modifier.fillMaxWidth()
+                            .clickable { nav = EmulatorSettingsNav.Bluetooth }
+                            .then(rowPadding)
+                    ) {
+                        Column { LightText("Bluetooth", variant = LightTextVariant.Copy) }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
                             .clickable { nav = EmulatorSettingsNav.HomeScreen }
                             .then(rowPadding)
                     ) {
@@ -212,6 +222,8 @@ fun EmulatorSettings(
                     onBackPressed = subscreenBackPressed,
                 )
             }
+
+            EmulatorSettingsNav.Bluetooth -> BluetoothSettings(subscreenBackPressed)
         }
     }
 }
@@ -292,6 +304,38 @@ fun NotificationSettings(
                     onValueChange = onVolumeChange,
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun BluetoothSettings(onBackPressed: () -> Unit) {
+    var enabled by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            LightTopBar(
+                leftButton = LightIcon(icon = LightIcons.BACK, onClick = onBackPressed),
+                center = LightTopBarCenter.Text("Bluetooth"),
+                modifier = Modifier.padding(bottom = 1f.gridUnitsAsDp()),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(1f.gridUnitsAsDp()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    LightText("Bluetooth", variant = LightTextVariant.Copy)
+                    LightText(
+                        if (enabled) "On" else "Off",
+                        variant = LightTextVariant.Superfine,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = { enabled = it })
+            }
+            LightText(
+                "No paired devices",
+                variant = LightTextVariant.Copy,
+                modifier = Modifier.padding(horizontal = 1f.gridUnitsAsDp()),
+            )
         }
     }
 }

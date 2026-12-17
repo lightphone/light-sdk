@@ -730,6 +730,10 @@ adb forward tcp:8090 tcp:8090
 
 `/location/current` responds `409 Conflict` unless some tool currently holds an active `RequestLocationUpdates` lease — this simulates LightOS not polling GPS when nothing has asked for updates recently.
 
+### Opening Bluetooth settings
+
+`openBluetoothSettings` opens LightOS on the Bluetooth settings screen
+
 ### Talking to LightOS
 
 `callRemoteServiceMethod(method, payload)` sends a typed request to the LightOS server (or to `:sdk:emulator` in dev) and returns a `LightResult<Response>`. The set of available methods lives in `:sdk:shared`'s `LightServiceMethod`. Example:
