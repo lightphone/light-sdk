@@ -10,12 +10,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
+import com.thelightphone.sdk.openBluetoothSettings
+import kotlinx.coroutines.launch
 import com.thelightphone.sdk.ui.LightFullscreenModal
 import com.thelightphone.sdk.ui.LightScrollView
 import com.thelightphone.sdk.ui.LightText
@@ -35,6 +38,7 @@ class UiDemoHomeScreen(sealedActivity: SealedLightActivity) :
     @Composable
     override fun Content() {
         val themeColors by LightThemeController.colors.collectAsState()
+        val scope = rememberCoroutineScope()
         var showModal by rememberSaveable { mutableStateOf(false) }
         LightTheme(colors = themeColors) {
             Box(
@@ -54,6 +58,13 @@ class UiDemoHomeScreen(sealedActivity: SealedLightActivity) :
                             .fillMaxWidth()
                             .padding(horizontal = 1f.gridUnitsAsDp()),
                     ) {
+                        LightText(
+                            text = "BLUETOOTH SETTINGS",
+                            variant = LightTextVariant.Copy,
+                            modifier = Modifier
+                                .lightClickable { scope.launch { openBluetoothSettings() } }
+                                .padding(vertical = 0.75f.gridUnitsAsDp()),
+                        )
                         LightText(
                             text = "OPEN COUNTER",
                             variant = LightTextVariant.Copy,

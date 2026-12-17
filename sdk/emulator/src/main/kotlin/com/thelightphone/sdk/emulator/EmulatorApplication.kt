@@ -204,6 +204,12 @@ class EmulatorApplication : Application(), Configuration.Provider {
             onRevokeToolUid = EmulatorLocationHelper::revokeUid
             permissionActivity = LightSdkPermissionActivity::class.java
             onDeviceKeyEvent = { _, request -> handleDeviceKeyEvent(request) }
+            onOpenBluetoothSettings = {
+                EmulatorNavController.navigateTo(
+                    Nav.Settings(startingScreen = EmulatorSettingsNav.Bluetooth)
+                )
+                foregroundEmulator()
+            }
             getKeyboardPackage = ::installedLp3Keyboard
             // emulator is running on local device, automatically approve network
             isNetworkApprovedForToolManager = { true }
