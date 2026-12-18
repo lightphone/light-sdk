@@ -276,6 +276,26 @@ object LightSdkServer {
         audioVolumeRouting.targetFor(callingUid)
 
     /**
+     * Delivers a key event to the host. The host may launch the return target with privileges
+     * the tool doesn't have, so only forward targets in packages owned by the Binder caller.
+     */
+    internal fun deliverDeviceKeyEvent(
+        callingUid: Int,
+        request: LightServiceMethod.DeviceKeyEvent.Request,
+        packagesForUid: (Int) -> List<String>,
+    ) {
+        val returnTarget = request.componentToRelaunch?.takeIf { component ->
+            val separator = component.indexOf('/')
+            if (separator <= 0) return@takeIf false
+            val activity = component.substring(separator + 1)
+            activity.isNotEmpty() && activity != "." &&
+                activity.none { it == '/' || it.isWhitespace() } &&
+                component.substring(0, separator) in packagesForUid(callingUid)
+        }
+        onDeviceKeyEvent(callingUid, request.copy(componentToRelaunch = returnTarget))
+    }
+
+    /**
      * Open the phone dialer for [phoneNumber]
      *
      * Settable from enclosing application!! May be run on any thread
