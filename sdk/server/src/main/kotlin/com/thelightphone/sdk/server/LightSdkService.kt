@@ -233,7 +233,9 @@ class LightSdkService : Service() {
             LightServiceMethod.DeviceKeyEvent -> {
                 val request = LightServiceMethod.DeviceKeyEvent.decodeRequest(payload!!)
                 LightSdkServer.audioVolumeRouting.keyFrom(callingUid, callingPid)
-                LightSdkServer.onDeviceKeyEvent(callingUid, request)
+                LightSdkServer.deliverDeviceKeyEvent(callingUid, request) { uid ->
+                    packageManager.getPackagesForUid(uid)?.toList().orEmpty()
+                }
                 LightResult.Success(
                     LightServiceMethod.DeviceKeyEvent.encodeResponse(Unit),
                 )
