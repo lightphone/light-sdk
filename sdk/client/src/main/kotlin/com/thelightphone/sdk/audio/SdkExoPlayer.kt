@@ -7,6 +7,7 @@ import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.DatabaseProvider
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -64,6 +65,15 @@ internal fun buildSdkExoPlayer(
     val player = builder.build().apply {
         setAudioAttributes(usage.toMedia3AudioAttributes(), true)
         addListener(ItemUsageFollower(this, usage, onUsageChanged))
+        // Let the audio DSP decode when it supports the format; Media3 falls back to software decoding when it doesn't.
+        trackSelectionParameters = trackSelectionParameters.buildUpon()
+            .setAudioOffloadPreferences(
+                AudioOffloadPreferences.Builder()
+                    .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                    .setIsGaplessSupportRequired(true)
+                    .build(),
+            )
+            .build()
     }
     val icyTitlePlayer = when (streamDisplay) {
         LightStreamDisplay.Off -> null
