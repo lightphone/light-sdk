@@ -14,6 +14,13 @@ class LightAudioServiceTest {
         assertFalse(shouldStartIdleStop(isPlaying = true, handleOpen = false))
         assertFalse(shouldStartIdleStop(isPlaying = true, handleOpen = true))
     }
+
+    @Test
+    fun sessionTreatsOnlyAMovingWindowAsLive() {
+        assertTrue(sessionTreatsAsLive(isLive = true, isDynamic = true))
+        assertFalse(sessionTreatsAsLive(isLive = true, isDynamic = false))
+        assertFalse(sessionTreatsAsLive(isLive = false, isDynamic = false))
+    }
 }
 
 class DetachedSessionStateTest {
