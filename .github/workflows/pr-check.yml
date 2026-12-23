@@ -41,3 +41,10 @@ jobs:
 
       - name: Run check
         run: ./gradlew check --stacktrace
+
+      - name: Verify JitPack publications
+        run: |
+          repo="$(mktemp -d)"
+          bash .github/scripts/publish-jitpack.sh "-Dmaven.repo.local=$repo"
+          version="$(sed -nE 's/^[[:space:]]*sdkVersion[[:space:]]*=[[:space:]]*([^[:space:]]+)[[:space:]]*$/\1/p' gradle.properties)"
+          python3 .github/scripts/verify-jitpack.py "$repo" "$version"

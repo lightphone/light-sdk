@@ -3,17 +3,11 @@ plugins {
     `maven-publish`
 }
 
-group = property("sdkGroup") as String
-
-version = property("sdkVersion") as String
-
 publishing {
     publications {
         create<MavenPublication>("maven") {
             from(components["java"])
-            groupId = property("sdkGroup") as String
             artifactId = "sdk-trust"
-            version = property("sdkVersion") as String
         }
     }
 }

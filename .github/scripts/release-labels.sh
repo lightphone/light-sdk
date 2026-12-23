@@ -12,7 +12,7 @@ set -euo pipefail
 
 # Keep in sync with the `paths` filters in release.yml and release-preview.yml.
 paths=(sdk plugin tool builder lint-rules signer trust-format gradle.properties
-    gradle/libs.versions.toml build.gradle.kts settings.gradle.kts)
+    gradle/libs.versions.toml jitpack.yml .github/scripts/publish-jitpack.sh build.gradle.kts settings.gradle.kts)
 
 head="${2:-HEAD}"
 range="$head"
