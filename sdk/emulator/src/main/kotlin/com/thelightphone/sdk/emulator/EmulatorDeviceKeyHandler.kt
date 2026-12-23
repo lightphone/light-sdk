@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.thelightphone.lp3Keyboard.ui.LightDeviceKeys
+import com.thelightphone.sdk.server.LightSdkServer
+import com.thelightphone.sdk.server.LightVolumeTarget
 import com.thelightphone.sdk.shared.LightServiceMethod
 import com.thelightphone.sdk.ui.LightIcon
 import com.thelightphone.sdk.ui.LightIcons
@@ -31,17 +33,25 @@ import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.CompletableDeferred
 
-class EmulatorDeviceKeyHandler(private val audioManager: LightAudioManager) {
+class EmulatorDeviceKeyHandler(
+    private val audioManager: LightAudioManager,
+    private val volumeTargetFor: (callingUid: Int) -> LightVolumeTarget? = LightSdkServer::volumeTargetFor,
+) {
 
     companion object {
         private const val TAG = "EmulatorDeviceKeyHandler"
     }
 
-    fun onDeviceKeyEventRequest(request: LightServiceMethod.DeviceKeyEvent.Request): AudioModal? {
+    /** The emulator has no calls, so the tool's volume target, if any, always applies. */
+    fun onDeviceKeyEventRequest(
+        callingUid: Int,
+        request: LightServiceMethod.DeviceKeyEvent.Request,
+    ): AudioModal? {
         if (request.action != ACTION_DOWN) return null
+        val target = volumeTargetFor(callingUid)
         return when (LightDeviceKeys.mapping[request.keyCode]) {
-            LightDeviceKeys.VolumeUp -> audioManager.stepUp()
-            LightDeviceKeys.VolumeDown -> audioManager.stepDown()
+            LightDeviceKeys.VolumeUp -> target?.let { audioManager.step(it, +1) } ?: audioManager.stepUp()
+            LightDeviceKeys.VolumeDown -> target?.let { audioManager.step(it, -1) } ?: audioManager.stepDown()
             else -> {
                 Log.d(TAG, "Unhandled keyCode: ${request.keyCode}")
                 null
