@@ -178,13 +178,20 @@ plugin never strips `.so` files, so packaged bytes match the AAR's.
 
 ## Running the container directly
 
+Prefer [`bin/build.sh`](#running-a-build). The commands below don't start the
+Maven proxy, so Gradle runs `--offline` and only tools whose dependencies are
+already in the image's warmed cache will build.
+
+`/tmp` must allow `exec` because the build runs `./gradlew` from a workspace
+there. The root filesystem must stay writable because Gradle takes locks in
+`/opt/gradle-cache`.
+
 ```sh
 docker run --rm \
   --platform=linux/amd64 \
   --network=lightbuilder-egress \
-  --read-only \
-  --tmpfs /tmp \
-  --tmpfs /home/builder \
+  --tmpfs /tmp:exec,mode=1777 \
+  --tmpfs /home/builder:uid=1001,gid=1001,mode=1777 \
   --security-opt=no-new-privileges \
   --cap-drop=ALL \
   -e GH_TOKEN="$DEV_REPO_TOKEN" \
@@ -222,9 +229,8 @@ docker run --rm \
 docker run --rm \
   --platform=linux/amd64 \
   --network=none \
-  --read-only \
-  --tmpfs /tmp \
-  --tmpfs /home/builder \
+  --tmpfs /tmp:exec,mode=1777 \
+  --tmpfs /home/builder:uid=1001,gid=1001,mode=1777 \
   --security-opt=no-new-privileges \
   --cap-drop=ALL \
   -v /path/to/checkout:/src:ro \
