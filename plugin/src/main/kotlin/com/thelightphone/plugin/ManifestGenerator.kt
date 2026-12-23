@@ -120,6 +120,7 @@ object ManifestGenerator {
             |        <activity
             |            android:name="com.thelightphone.sdk.LightActivity"
             |            android:launchMode="singleTask"$screenOrientation
+            |            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection"
             |            android:exported="true">
             |            <intent-filter>
             |                <action android:name="android.intent.action.MAIN" />

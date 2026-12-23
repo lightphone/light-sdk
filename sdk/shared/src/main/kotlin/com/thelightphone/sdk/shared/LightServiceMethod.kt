@@ -147,6 +147,12 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
         )
     }
 
+    object OpenBluetoothSettings : LightServiceMethod<Unit, Unit> {
+        override val id = "OpenBluetoothSettings"
+        override val requestSerializer = serializer<Unit>()
+        override val responseSerializer = serializer<Unit>()
+    }
+
     // Gets the latest cached device location as stored by LightOS
     // Requires location permission
     object GetCurrentLocation : LightServiceMethod<Unit, GetCurrentLocation.Response> {
@@ -239,6 +245,7 @@ val allMethods: Map<String, LightServiceMethod<*, *>> = listOf(
     LightServiceMethod.DeviceKeyEvent,
     LightServiceMethod.GetUserPreferences,
     LightServiceMethod.OpenDialer,
+    LightServiceMethod.OpenBluetoothSettings,
     LightServiceMethod.GetCurrentLocation,
     LightServiceMethod.GetDefaultLocation,
     LightServiceMethod.RequestLocationUpdates,

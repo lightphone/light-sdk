@@ -64,7 +64,7 @@ fun LightTouchableProgressBar(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(trackWidthPx) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()

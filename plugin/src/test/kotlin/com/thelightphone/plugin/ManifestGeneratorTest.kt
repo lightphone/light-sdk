@@ -82,6 +82,13 @@ class ManifestGeneratorTest {
     }
 
     @Test
+    fun `activity handles configuration changes itself`() {
+        assertTrue(render().contains(
+            """android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection""""
+        ))
+    }
+
+    @Test
     fun `without the alerts capability no alert receiver or permissions are emitted`() {
         val xml = render(permissions = listOf("android.permission.POST_NOTIFICATIONS"))
 
