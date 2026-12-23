@@ -18,7 +18,11 @@ internal class PartialWriteTracker {
         private set
 
     fun onHandleBuffer(handled: Boolean, remainingBefore: Int, remainingAfter: Int) {
-        if (handled) partiallyWritten = false else if (remainingAfter < remainingBefore) partiallyWritten = true
+        if (handled) {
+            partiallyWritten = false
+        } else if (remainingAfter < remainingBefore) {
+            partiallyWritten = true
+        }
     }
 
     fun clear() {
