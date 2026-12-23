@@ -55,6 +55,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     MenuRow("RECORDER") { navigateTo(::RecorderScreen) }
                     MenuRow("CAPTURE") { navigateTo(::CaptureScreen) }
                     MenuRow("TONE") { navigateTo(::ToneScreen) }
+                    MenuRow("METRONOME") { navigateTo(::MetronomeScreen) }
                 }
             }
         }
