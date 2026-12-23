@@ -15,6 +15,14 @@ val jitpack = providers.gradleProperty("lightSdk.jitpack").orNull == "true"
 group = rootProps.getProperty(if (jitpack) "sdkJitPackGroup" else "sdkGroup")
 version = if (jitpack) "v$sdkVersion" else sdkVersion
 
+publishing {
+    publications.withType<MavenPublication>().configureEach {
+        if (name == "pluginMaven") {
+            artifactId = "sdk-gradle-plugin"
+        }
+    }
+}
+
 dependencies {
     implementation(gradleApi())
     implementation("com.google.devtools.ksp:symbol-processing-api:2.3.6")

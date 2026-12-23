@@ -5,7 +5,7 @@ The standalone tool template needs only the SDK client and Gradle plugin. Both a
 | Source | Artifact | JitPack coordinate (at `vX.Y.Z`) | Previous GitHub Packages coordinate (at `X.Y.Z`) |
 | --- | --- | --- | --- |
 | `:sdk:client` | Release AAR, including Light lint rules | `com.github.lightphone.light-sdk:sdk-client` | — |
-| `:plugin` (included build) | Gradle plugin and KSP processor JAR; plugin ID `com.thelightphone.light-sdk` | `com.github.lightphone.light-sdk:plugin` | — |
+| `:plugin` (included build) | Gradle plugin and KSP processor JAR; plugin ID `com.thelightphone.light-sdk` | `com.github.lightphone.light-sdk:sdk-gradle-plugin` | — |
 | `:sdk:ui` | Release AAR, pulled in by `sdk-client` | `com.github.lightphone.light-sdk:sdk-ui` | `com.thelightphone:sdk-ui` |
 | `:sdk:shared` | JVM JAR, pulled in by `sdk-client`, `sdk-server` and `sdk-trust` | `com.github.lightphone.light-sdk:sdk-shared` | `com.thelightphone:sdk-shared` |
 | `:sdk:server` | Release AAR, used by LightOS and the emulator | `com.github.lightphone.light-sdk:sdk-server` | `com.thelightphone:sdk-server` |
@@ -38,5 +38,5 @@ python3 .github/scripts/verify-jitpack.py "$repo" X.Y.Z
 The verifier checks the artifact files, POM and Gradle module coordinates and intra-SDK dependencies, the embedded lint rules, and the plugin descriptors and SDK version.
 
 1. After a **new** `vX.Y.Z` tag containing `jitpack.yml` is released, request the client and plugin from JitPack to start the on-demand build. For example, request `https://jitpack.io/com/github/lightphone/light-sdk/sdk-client/vX.Y.Z/sdk-client-vX.Y.Z.pom`. Older tags don't contain these publications.
-2. Resolve all seven modules in a clean Gradle environment and build the future standalone template against the client and plugin. In the template's `pluginManagement.resolutionStrategy`, map the plugin ID `com.thelightphone.light-sdk` to the implementation module `com.github.lightphone.light-sdk:plugin:vX.Y.Z`; it does not use a Gradle Plugin Portal marker.
+2. Resolve all seven modules in a clean Gradle environment and build the future standalone template against the client and plugin. In the template's `pluginManagement.resolutionStrategy`, map the plugin ID `com.thelightphone.light-sdk` to the implementation module `com.github.lightphone.light-sdk:sdk-gradle-plugin:vX.Y.Z`; it does not use a Gradle Plugin Portal marker.
 3. Switch the existing GitHub Packages consumers (including downstream LightOS builds) after validating the new coordinates. Remove the GitHub Packages publisher only once those consumers have moved.

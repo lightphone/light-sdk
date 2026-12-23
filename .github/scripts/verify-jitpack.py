@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 GROUP = "com.github.lightphone.light-sdk"
+GRADLE_PLUGIN = "sdk-gradle-plugin"
 PACKAGES = {
     "sdk-client": ("aar", {"sdk-ui", "sdk-shared"}),
     "sdk-ui": ("aar", set()),
@@ -15,7 +16,7 @@ PACKAGES = {
     "sdk-server": ("aar", {"sdk-digest", "sdk-shared", "sdk-trust"}),
     "sdk-digest": ("jar", set()),
     "sdk-trust": ("jar", {"sdk-digest", "sdk-shared"}),
-    "plugin": ("jar", set()),
+    GRADLE_PLUGIN: ("jar", set()),
 }
 MAVEN = {"m": "http://maven.apache.org/POM/4.0.0"}
 
@@ -80,7 +81,7 @@ def verify(repo, sdk_version):
         with ZipFile(base.with_name(f"{base.name}.{ext}")) as artifact:
             if name == "sdk-client":
                 check("lint.jar" in artifact.namelist(), "sdk-client AAR is missing lint.jar")
-            if name == "plugin":
+            if name == GRADLE_PLUGIN:
                 check(
                     "META-INF/gradle-plugins/com.thelightphone.light-sdk.properties" in artifact.namelist(),
                     "plugin JAR is missing the Gradle plugin descriptor",
