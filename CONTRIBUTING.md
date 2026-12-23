@@ -36,7 +36,7 @@ We like talking to _people_!
 
 ### Releases
 
-Merging a PR into `main` that touches SDK code (`sdk/`, `plugin/`, `tool/`, `builder/`, `lint-rules/`, `signer/`, `trust-format/`, `gradle.properties`, `gradle/libs.versions.toml` or the root `build.gradle.kts` / `settings.gradle.kts`) releases a new version automatically: the [release workflow](.github/workflows/release.yml) bumps `sdkVersion`, tags `vX.Y.Z`, publishes to GitHub Packages and creates a GitHub Release. CircleCI then builds the builder image from the tag.
+Merging a PR into `main` that changes SDK code or publication configuration releases a new version automatically: the [release workflow](.github/workflows/release.yml) bumps `sdkVersion`, tags `vX.Y.Z`, publishes to GitHub Packages and creates a GitHub Release. CircleCI builds the builder image from the tag, and JitPack builds packages from the same tag on request. GitHub Packages stays available during the consumer migration; see the [artifact inventory and rollout checks](docs/repo/packages.md).
 
 The bump defaults to patch. Pick another with a PR label:
 

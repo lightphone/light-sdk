@@ -3,14 +3,17 @@ import java.util.Properties
 plugins {
     kotlin("jvm") version "2.3.20"
     `java-gradle-plugin`
+    `maven-publish`
 }
 
 val rootProps = Properties().apply {
     rootDir.resolve("../gradle.properties").inputStream().use { load(it) }
 }
 
-group = rootProps.getProperty("sdkGroup")
-version = rootProps.getProperty("sdkVersion")
+val sdkVersion = rootProps.getProperty("sdkVersion")
+val jitpack = providers.gradleProperty("lightSdk.jitpack").orNull == "true"
+group = rootProps.getProperty(if (jitpack) "sdkJitPackGroup" else "sdkGroup")
+version = if (jitpack) "v$sdkVersion" else sdkVersion
 
 dependencies {
     implementation(gradleApi())
@@ -39,7 +42,6 @@ tasks.test {
 }
 
 tasks.processResources {
-    val sdkVersion = version.toString()
     inputs.property("sdkVersion", sdkVersion)
     inputs.property("media3Version", media3Version)
     filesMatching("**/sdk-version.txt") {
