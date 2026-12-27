@@ -7,30 +7,38 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import java.nio.ByteBuffer
 
 /**
- * Tracks whether the audio sink has accepted part of a buffer without finishing it.
+ * Tracks whether the audio sink is still holding up a buffer it was given.
  *
  * With audio offload, the first buffer of a high bitrate track can be larger than the audio DSP's offload buffer. The sink
  * accepts part of it, but only counts a buffer once it is fully written, so [AudioSink.hasPendingData] stays false. The
  * renderer then never reports ready, playback is never started, and the offload buffer is never drained.
+ *
+ * A gapless track change can stall the same way: the DSP refuses the next track until the last one finishes, and if the sink
+ * looks empty first, the player pauses the output and the last one never finishes.
  */
 internal class PartialWriteTracker {
-    var partiallyWritten = false
+    var pending = false
         private set
+
+    private var hasAccepted = false
 
     fun onHandleBuffer(handled: Boolean, remainingBefore: Int, remainingAfter: Int) {
         if (handled) {
-            partiallyWritten = false
-        } else if (remainingAfter < remainingBefore) {
-            partiallyWritten = true
+            hasAccepted = true
+            pending = false
+        } else if (hasAccepted || remainingAfter < remainingBefore) {
+            // Before anything is accepted, a refusal can mean the output does not exist yet.
+            pending = true
         }
     }
 
     fun clear() {
-        partiallyWritten = false
+        pending = false
+        hasAccepted = false
     }
 }
 
-/** Reports a partly written buffer as pending data, so playback starts and the offload buffer drains. */
+/** Reports a held up buffer as pending data, so the output keeps playing and the offload buffer drains. */
 @OptIn(UnstableApi::class)
 internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private val partialWrite = PartialWriteTracker()
@@ -42,7 +50,7 @@ internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         return handled
     }
 
-    override fun hasPendingData(): Boolean = partialWrite.partiallyWritten || super.hasPendingData()
+    override fun hasPendingData(): Boolean = partialWrite.pending || super.hasPendingData()
 
     override fun flush() {
         partialWrite.clear()
