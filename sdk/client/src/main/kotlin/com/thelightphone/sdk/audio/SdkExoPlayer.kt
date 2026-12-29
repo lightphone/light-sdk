@@ -16,7 +16,10 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -61,10 +64,22 @@ internal fun buildSdkExoPlayer(
         )
     }
     builder.setSeekBackIncrementMs(SEEK_INCREMENT_MS).setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
-    val player = builder.build().apply {
+    builder.setRenderersFactory(object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink {
+            val processors = DefaultAudioSink.DefaultAudioProcessorChain()
+            val sink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setAudioProcessorChain(processors)
+                .build()
+            return OffloadStartSink(EncodedPositionSink(sink, processors))
+        }
+    })
+    val exoPlayer = builder.build().apply {
         setAudioAttributes(usage.toMedia3AudioAttributes(), true)
         addListener(ItemUsageFollower(this, usage, onUsageChanged))
     }
+    val player = SpeedAwareOffloadPlayer(exoPlayer)
     val icyTitlePlayer = when (streamDisplay) {
         LightStreamDisplay.Off -> null
         LightStreamDisplay.IcyTitle -> IcyTitlePlayer(player)
@@ -78,7 +93,7 @@ internal fun buildSdkExoPlayer(
 
 /** Updates the metadata exposed to MediaSession without mutating the playing MediaItem. */
 @OptIn(UnstableApi::class)
-private class IcyTitlePlayer(player: ExoPlayer) : ForwardingSimpleBasePlayer(player) {
+private class IcyTitlePlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
     // Player state must change on the application looper.
     private val scope = CoroutineScope(
         SupervisorJob() + Handler(player.applicationLooper).asCoroutineDispatcher()
