@@ -13,8 +13,7 @@ import java.nio.ByteBuffer
  * accepts part of it, but only counts a buffer once it is fully written, so [AudioSink.hasPendingData] stays false. The
  * renderer then never reports ready, playback is never started, and the offload buffer is never drained.
  *
- * A gapless track change can stall the same way: the DSP refuses the next track until the last one finishes, and if the sink
- * looks empty first, the player pauses the output and the last one never finishes.
+ * A gapless track change can hit the same thing: the next track is refused while the sink already looks empty.
  */
 internal class PartialWriteTracker {
     var pending = false
@@ -27,7 +26,7 @@ internal class PartialWriteTracker {
             hasAccepted = true
             pending = false
         } else if (hasAccepted || remainingAfter < remainingBefore) {
-            // Before anything is accepted, a refusal can mean the output does not exist yet.
+            // A refusal before anything is accepted can just mean there is no output yet.
             pending = true
         }
     }
