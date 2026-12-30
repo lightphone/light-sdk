@@ -21,23 +21,20 @@ PACKAGES = {
 MAVEN = {"m": "http://maven.apache.org/POM/4.0.0"}
 
 
-def check(condition, message):
-    if not condition:
-        raise SystemExit(message)
-
-
 def check_dependencies(label, dependencies, expected, version):
     internal = set()
     for group, artifact, dependency_version in dependencies:
         if artifact not in PACKAGES and group != GROUP:
             continue
+
         # It's the coordinate, not just the artifact name, that Gradle uses.
-        check(
-            group == GROUP and dependency_version == version,
-            f"{label}: bad SDK dependency {group}:{artifact}:{dependency_version}",
-        )
+        if group != GROUP or dependency_version != version:
+            raise SystemExit(f"{label}: bad SDK dependency {group}:{artifact}:{dependency_version}")
+
         internal.add(artifact)
-    check(internal == expected, f"{label}: expected SDK dependencies {sorted(expected)}, got {sorted(internal)}")
+
+    if internal != expected:
+        raise SystemExit(f"{label}: expected SDK dependencies {sorted(expected)}, got {sorted(internal)}")
 
 
 def verify(repo, sdk_version):
@@ -48,8 +45,13 @@ def verify(repo, sdk_version):
         pom_path = base.with_name(base.name + ".pom")
         pom = ET.parse(pom_path).getroot()
         gav = tuple(pom.findtext(f"m:{field}", namespaces=MAVEN) for field in ("groupId", "artifactId", "version"))
-        check(gav == (GROUP, name, version), f"{pom_path.name}: unexpected coordinate {gav}")
-        check(pom.findtext("m:packaging", "jar", MAVEN) == ext, f"{pom_path.name}: expected packaging {ext}")
+
+        if gav != (GROUP, name, version):
+            raise SystemExit(f"{pom_path.name}: unexpected coordinate {gav}")
+
+        if pom.findtext("m:packaging", "jar", MAVEN) != ext:
+            raise SystemExit(f"{pom_path.name}: expected packaging {ext}")
+
         check_dependencies(
             pom_path.name,
             (
@@ -63,10 +65,10 @@ def verify(repo, sdk_version):
         module_path = base.with_name(base.name + ".module")
         module = json.loads(module_path.read_text())
         component = module["component"]
-        check(
-            (component["group"], component["module"], component["version"]) == (GROUP, name, version),
-            f"{module_path.name}: unexpected component {component}",
-        )
+
+        if (component["group"], component["module"], component["version"]) != (GROUP, name, version):
+            raise SystemExit(f"{module_path.name}: unexpected component {component}")
+
         check_dependencies(
             module_path.name,
             (
@@ -79,19 +81,22 @@ def verify(repo, sdk_version):
         )
 
         with ZipFile(base.with_name(f"{base.name}.{ext}")) as artifact:
-            if name == "sdk-client":
-                check("lint.jar" in artifact.namelist(), "sdk-client AAR is missing lint.jar")
+            files = artifact.namelist()
+
+            if name == "sdk-client" and "lint.jar" not in files:
+                raise SystemExit("sdk-client AAR is missing lint.jar")
+
             if name == GRADLE_PLUGIN:
-                check(
-                    "META-INF/gradle-plugins/com.thelightphone.light-sdk.properties" in artifact.namelist(),
-                    "plugin JAR is missing the Gradle plugin descriptor",
-                )
-                check(
-                    "META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider" in artifact.namelist(),
-                    "plugin JAR is missing the KSP service descriptor",
-                )
+                if "META-INF/gradle-plugins/com.thelightphone.light-sdk.properties" not in files:
+                    raise SystemExit("plugin JAR is missing the Gradle plugin descriptor")
+
+                if "META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider" not in files:
+                    raise SystemExit("plugin JAR is missing the KSP service descriptor")
+
                 resource = artifact.read("com/thelightphone/plugin/sdk-version.txt").decode().splitlines()
-                check(sdk_version in resource, "plugin JAR does not carry the unprefixed SDK version")
+
+                if sdk_version not in resource:
+                    raise SystemExit("plugin JAR does not carry the unprefixed SDK version")
 
         print(f"Verified {GROUP}:{name}:{version}")
 
