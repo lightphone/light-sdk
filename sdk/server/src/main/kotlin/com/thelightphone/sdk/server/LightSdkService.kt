@@ -319,6 +319,7 @@ class LightSdkService : Service() {
                 LightResult.Success(LightServiceMethod.ReportAudioUsage.encodeResponse(Unit))
             }
 
+            LightServiceMethod.GetSettings,
             null,
             is LightServiceMethod.CustomServiceMethod<*, *> -> {
                 // The app that wraps this server may be able to handle custom methods
