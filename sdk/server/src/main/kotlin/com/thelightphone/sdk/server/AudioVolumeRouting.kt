@@ -1,0 +1,71 @@
+package com.thelightphone.sdk.server
+
+import android.os.SystemClock
+import com.thelightphone.sdk.audio.LightAudioUsage
+import java.util.concurrent.ConcurrentHashMap
+
+/** The stream a tool's forwarded volume keys should adjust. */
+enum class LightVolumeTarget {
+    Media,
+    Alarm,
+
+    /** The voice-call stream, which plays `VoiceCall` audio even outside a call. */
+    Call,
+}
+
+/**
+ * Tracks the audio each tool uid has open.
+ * A volume target is held while its process reports audio playing,
+ * and for [IDLE_GRACE_MS] after it reports idle.
+ */
+internal class AudioVolumeRouting(
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    private class Entry(val pid: Int, val target: LightVolumeTarget, val idleSince: Long?)
+
+    private val entries = ConcurrentHashMap<Int, Entry>()
+
+    /**
+     * Records that [pid] of [uid] plays [usage], or that nothing plays when [usage] is null.
+     */
+    fun report(uid: Int, pid: Int, usage: LightAudioUsage?) {
+        if (usage == null) {
+            entries.computeIfPresent(uid) { _, entry ->
+                if (entry.pid == pid && entry.idleSince == null) {
+                    Entry(entry.pid, entry.target, clock())
+                } else {
+                    entry
+                }
+            }
+            return
+        }
+        entries[uid] = Entry(pid, volumeTargetForUsage(usage), idleSince = null)
+    }
+
+    /**
+     * Forgets [uid]'s entry unless [pid] reported it,
+     * so a restarted tool never inherits the state of a process that died while playing.
+     */
+    fun keyFrom(uid: Int, pid: Int) {
+        entries.computeIfPresent(uid) { _, entry -> entry.takeIf { it.pid == pid } }
+    }
+
+    fun targetFor(uid: Int): LightVolumeTarget? {
+        val entry = entries[uid] ?: return null
+        val idleSince = entry.idleSince ?: return entry.target
+        return entry.target.takeIf { clock() - idleSince < IDLE_GRACE_MS }
+    }
+
+    companion object {
+        /** Matches LightOS's grace for platform media sessions that stop playing. */
+        const val IDLE_GRACE_MS = 5_000L
+    }
+}
+
+internal fun volumeTargetForUsage(usage: LightAudioUsage): LightVolumeTarget =
+    when (usage) {
+        LightAudioUsage.Music -> LightVolumeTarget.Media
+        LightAudioUsage.Speech -> LightVolumeTarget.Media
+        LightAudioUsage.Alarm -> LightVolumeTarget.Alarm
+        LightAudioUsage.VoiceCall -> LightVolumeTarget.Call
+    }
