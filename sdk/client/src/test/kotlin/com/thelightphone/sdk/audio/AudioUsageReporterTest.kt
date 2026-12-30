@@ -13,8 +13,11 @@ class AudioUsageReporterTest {
         body: suspend (AudioUsageReporter, MutableList<LightAudioUsage?>) -> Unit,
     ) = runBlocking {
         val sent = mutableListOf<LightAudioUsage?>()
-        val reporter = AudioUsageReporter(send = { send(it); sent += it }, logFailure = logFailure)
-        val job = reporter.start(this)
+        val (reporter, job) = AudioUsageReporter.launch(
+            scope = this,
+            send = { send(it); sent += it },
+            logFailure = logFailure,
+        )
         try {
             yield()
             body(reporter, sent)
@@ -24,16 +27,12 @@ class AudioUsageReporterTest {
     }
 
     @Test
-    fun reportsOnlyWhileTheStartedJobIsRunning() = runBlocking {
+    fun cancellingTheFactoryJobStopsReporting() = runBlocking {
         val sent = mutableListOf<LightAudioUsage?>()
-        val reporter = AudioUsageReporter(send = { sent += it })
+        val (reporter, job) = AudioUsageReporter.launch(this, send = { sent += it })
         val lifetime = reporter.open()
-        lifetime.activate(LightAudioUsage.Music)
-        yield()
-        assertEquals(emptyList(), sent)
-
-        val job = reporter.start(this)
         try {
+            lifetime.activate(LightAudioUsage.Music)
             yield()
             assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Music), sent)
         } finally {

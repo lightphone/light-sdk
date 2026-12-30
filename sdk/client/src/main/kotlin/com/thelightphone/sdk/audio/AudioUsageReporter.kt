@@ -22,18 +22,31 @@ import kotlinx.coroutines.launch
  * that changes, latest first; failures, including hosts too old to know the method, are logged
  * and dropped.
  */
-internal class AudioUsageReporter(
+internal class AudioUsageReporter private constructor(
     private val send: suspend (LightAudioUsage?) -> Unit,
-    private val logFailure: (String, Throwable) -> Unit = { message, error -> Log.d(TAG, message, error) },
+    private val logFailure: (String, Throwable) -> Unit,
 ) {
+    data class Running(val reporter: AudioUsageReporter, val job: Job)
+
+    companion object {
+        /** Creates a reporter and starts its collector in [scope]. */
+        fun launch(
+            scope: CoroutineScope,
+            send: suspend (LightAudioUsage?) -> Unit,
+            logFailure: (String, Throwable) -> Unit = { message, error -> Log.d(TAG, message, error) },
+        ): Running {
+            val reporter = AudioUsageReporter(send, logFailure)
+            return Running(reporter, reporter.start(scope))
+        }
+    }
+
     private data class Report(val usage: LightAudioUsage?)
 
     /** Active lifetimes in activation order, oldest first. */
     private val active = LinkedHashMap<Lifetime, LightAudioUsage>()
     private val report = MutableStateFlow<Report?>(null)
 
-    /** Starts collecting usage changes. Call only once per reporter. */
-    fun start(scope: CoroutineScope): Job = scope.launch {
+    private fun start(scope: CoroutineScope): Job = scope.launch {
         report.filterNotNull().collect { latest ->
             try {
                 send(latest.usage)
@@ -86,16 +99,15 @@ internal interface AudioUsageLifetime {
 }
 
 internal val audioUsageReporter by lazy {
-    AudioUsageReporter(
+    AudioUsageReporter.launch(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         send = { usage ->
             callRemoteServiceMethod(
                 LightServiceMethod.ReportAudioUsage,
                 LightServiceMethod.ReportAudioUsage.Request(usage),
             ).error?.let { Log.d(TAG, "Server did not take audio usage $usage: $it") }
         },
-    ).apply {
-        start(CoroutineScope(SupervisorJob() + Dispatchers.IO))
-    }
+    ).reporter
 }
 
 private const val TAG = "AudioUsageReporter"
