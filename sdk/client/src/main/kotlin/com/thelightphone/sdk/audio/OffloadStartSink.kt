@@ -1,6 +1,7 @@
 package com.thelightphone.sdk.audio
 
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
@@ -42,14 +43,18 @@ internal class PartialWriteTracker {
 internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private val partialWrite = PartialWriteTracker()
 
+    // DefaultAudioSink also flushes itself, for example when the audio attributes change, without calling flush() here.
+    private val hasOutput get() = getAudioTrackBufferSizeUs() != C.TIME_UNSET
+
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (!hasOutput) partialWrite.clear()
         val remainingBefore = buffer.remaining()
         val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         partialWrite.onHandleBuffer(handled, remainingBefore, buffer.remaining())
         return handled
     }
 
-    override fun hasPendingData(): Boolean = partialWrite.pending || super.hasPendingData()
+    override fun hasPendingData(): Boolean = (partialWrite.pending && hasOutput) || super.hasPendingData()
 
     override fun flush() {
         partialWrite.clear()
