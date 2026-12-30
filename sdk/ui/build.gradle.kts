@@ -5,9 +5,6 @@ plugins {
     `maven-publish`
 }
 
-group = property("sdkGroup") as String
-version = property("sdkVersion") as String
-
 android {
     namespace = "com.thelightphone.sdk.ui"
     compileSdk = rootProject.ext["compileSdk"] as Int
@@ -38,9 +35,7 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"])
-                groupId = property("sdkGroup") as String
                 artifactId = "sdk-ui"
-                version = property("sdkVersion") as String
             }
         }
     }

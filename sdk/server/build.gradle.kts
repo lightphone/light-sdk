@@ -6,17 +6,13 @@ plugins {
     `maven-publish`
 }
 
-group = property("sdkGroup") as String
-
-version = property("sdkVersion") as String
-
 android {
     namespace = "com.thelightphone.sdk.server"
     compileSdk = rootProject.ext["compileSdk"] as Int
 
     defaultConfig {
         minSdk = rootProject.ext["minSdk"] as Int
-        buildConfigField("String", "SDK_VERSION", "\"$version\"")
+        buildConfigField("String", "SDK_VERSION", "\"${property("sdkVersion")}\"")
     }
 
     buildFeatures { buildConfig = true }
@@ -44,9 +40,7 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"])
-                groupId = property("sdkGroup") as String
                 artifactId = "sdk-server"
-                version = property("sdkVersion") as String
             }
         }
     }
