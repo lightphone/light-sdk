@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -61,7 +62,7 @@ internal class LightAudioService : MediaSessionService() {
         }
         detachedSessionState.adoptSpec(spec)
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        val sessionBuilder = MediaSession.Builder(this, player)
+        val sessionBuilder = MediaSession.Builder(this, KnownPositionPlayer(player))
             .setId(packageName)
             .setCallback(SessionCallback())
         if (launchIntent != null) {
@@ -206,6 +207,20 @@ internal fun shouldStartIdleStop(isPlaying: Boolean, handleOpen: Boolean): Boole
     !isPlaying && !handleOpen
 
 internal const val IDLE_STOP_MS = 15 * 60_000L
+
+/**
+ * media3 marks a progressive stream of unknown length as live, and the platform
+ * session then reports an unknown position and speed 0 while it plays. Such a
+ * stream has a real position, so the session treats it as on-demand. A stream
+ * with a moving window stays live.
+ */
+@OptIn(UnstableApi::class)
+private class KnownPositionPlayer(player: Player) : ForwardingPlayer(player) {
+    override fun isCurrentMediaItemLive(): Boolean =
+        sessionTreatsAsLive(super.isCurrentMediaItemLive(), isCurrentMediaItemDynamic)
+}
+
+internal fun sessionTreatsAsLive(isLive: Boolean, isDynamic: Boolean): Boolean = isLive && isDynamic
 
 @OptIn(UnstableApi::class)
 private fun externalPlayerCommands(usage: LightAudioUsage): Player.Commands =
