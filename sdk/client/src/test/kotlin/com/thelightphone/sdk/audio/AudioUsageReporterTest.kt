@@ -1,8 +1,6 @@
 package com.thelightphone.sdk.audio
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlin.test.Test
@@ -15,11 +13,36 @@ class AudioUsageReporterTest {
         body: suspend (AudioUsageReporter, MutableList<LightAudioUsage?>) -> Unit,
     ) = runBlocking {
         val sent = mutableListOf<LightAudioUsage?>()
-        val scope = CoroutineScope(coroutineContext + Job(coroutineContext[Job]))
-        val reporter = AudioUsageReporter(scope, send = { send(it); sent += it }, logFailure = logFailure)
+        val reporter = AudioUsageReporter(send = { send(it); sent += it }, logFailure = logFailure)
+        val job = reporter.start(this)
+        try {
+            yield()
+            body(reporter, sent)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun reportsOnlyWhileTheStartedJobIsRunning() = runBlocking {
+        val sent = mutableListOf<LightAudioUsage?>()
+        val reporter = AudioUsageReporter(send = { sent += it })
+        val lifetime = reporter.open()
+        lifetime.activate(LightAudioUsage.Music)
         yield()
-        body(reporter, sent)
-        scope.cancel()
+        assertEquals(emptyList(), sent)
+
+        val job = reporter.start(this)
+        try {
+            yield()
+            assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Music), sent)
+        } finally {
+            job.cancelAndJoin()
+        }
+
+        lifetime.deactivate()
+        yield()
+        assertEquals(listOf<LightAudioUsage?>(LightAudioUsage.Music), sent)
     }
 
     @Test

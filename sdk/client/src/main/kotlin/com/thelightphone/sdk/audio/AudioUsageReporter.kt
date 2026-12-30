@@ -6,6 +6,7 @@ import com.thelightphone.sdk.shared.LightServiceMethod
 import com.thelightphone.sdk.shared.error
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -22,7 +23,6 @@ import kotlinx.coroutines.launch
  * and dropped.
  */
 internal class AudioUsageReporter(
-    scope: CoroutineScope,
     private val send: suspend (LightAudioUsage?) -> Unit,
     private val logFailure: (String, Throwable) -> Unit = { message, error -> Log.d(TAG, message, error) },
 ) {
@@ -32,14 +32,13 @@ internal class AudioUsageReporter(
     private val active = LinkedHashMap<Lifetime, LightAudioUsage>()
     private val report = MutableStateFlow<Report?>(null)
 
-    init {
-        scope.launch {
-            report.filterNotNull().collect { latest ->
-                try {
-                    send(latest.usage)
-                } catch (error: Exception) {
-                    logFailure("Reporting audio usage ${latest.usage} failed", error)
-                }
+    /** Starts collecting usage changes. Call only once per reporter. */
+    fun start(scope: CoroutineScope): Job = scope.launch {
+        report.filterNotNull().collect { latest ->
+            try {
+                send(latest.usage)
+            } catch (error: Exception) {
+                logFailure("Reporting audio usage ${latest.usage} failed", error)
             }
         }
     }
@@ -86,14 +85,17 @@ internal interface AudioUsageLifetime {
     fun close()
 }
 
-internal val audioUsageReporter = AudioUsageReporter(
-    CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    send = { usage ->
-        callRemoteServiceMethod(
-            LightServiceMethod.ReportAudioUsage,
-            LightServiceMethod.ReportAudioUsage.Request(usage),
-        ).error?.let { Log.d(TAG, "Server did not take audio usage $usage: $it") }
-    },
-)
+internal val audioUsageReporter by lazy {
+    AudioUsageReporter(
+        send = { usage ->
+            callRemoteServiceMethod(
+                LightServiceMethod.ReportAudioUsage,
+                LightServiceMethod.ReportAudioUsage.Request(usage),
+            ).error?.let { Log.d(TAG, "Server did not take audio usage $usage: $it") }
+        },
+    ).apply {
+        start(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    }
+}
 
 private const val TAG = "AudioUsageReporter"
