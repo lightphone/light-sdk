@@ -53,6 +53,7 @@ class LightAudioPlayer internal constructor(
     private val onRelease: () -> Unit = {},
 ) {
     internal val playback = spec.playback
+    private val usage = spec.usage
     private val scopeJob = SupervisorJob()
     private val scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
     private val _positionMs = MutableStateFlow(0L)
@@ -75,25 +76,34 @@ class LightAudioPlayer internal constructor(
 
     /** Current position in milliseconds, updated while playing. */
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
     /** Resolved duration in milliseconds, or `0` while unknown/unavailable. */
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
+
     /** Whether the platform is actively advancing playback. */
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
     /**
      * Whether playback is wanted. Unlike [isPlaying], stays `true` while
      * buffering and after the queue ends.
      */
     val playWhenReady: StateFlow<Boolean> = _playWhenReady.asStateFlow()
+
     /** Whether the player is idle, buffering, ready, or past the end of its queue. */
     val playbackState: StateFlow<LightPlaybackState> = _playbackState.asStateFlow()
+
     /** Current queue index, or `-1` when the queue is empty. */
     val currentMediaItemIndex: StateFlow<Int> = _currentMediaItemIndex.asStateFlow()
+
     /** Queue entries visible to this player, including edits by another controller. */
     val queue: StateFlow<List<LightQueueItem>> = _queue.asStateFlow()
+
     /** The phone's media volume, from `0` to `1`, including changes made outside the tool. */
     val deviceVolume: StateFlow<Float> = mediaVolume.level
+
     /** Current playback failure, or `null` after successful re-preparation. */
     val error: StateFlow<LightAudioError?> = _error.asStateFlow()
+
     /**
      * Latest raw ICY title and/or URL reported by the current item, or `null` when
      * it has reported neither. An explicitly empty title is preserved.
@@ -101,8 +111,12 @@ class LightAudioPlayer internal constructor(
      * playback modes. This does not control the system's now-playing display.
      */
     val streamMetadata: StateFlow<LightStreamMetadata?> = _streamMetadata.asStateFlow()
+
     /** Connection and command-acceptance lifecycle of this player. */
     val availability: StateFlow<LightAudioPlayerAvailability> = commands.availability
+
+    /** Holds the volume keys on this player's usage while it plays. */
+    private val usageLifetime = audioUsageReporter.open()
 
     init {
         when (spec.playback) {
@@ -112,6 +126,7 @@ class LightAudioPlayer internal constructor(
                 }
                 connectPlayer(attached)
             }
+
             LightAudioPlayback.Detached -> connectDetachedPlayer(context, spec.usage)
         }
     }
@@ -129,6 +144,9 @@ class LightAudioPlayer internal constructor(
                 } else {
                     connectedPlayer.currentMediaItemIndex
                 }
+                if (connectedPlayer.isPlaying) {
+                    usageLifetime.activate(connectedPlayer.playingUsage())
+                }
             }
 
             // Editing the queue can move the current item without transitioning to
@@ -141,8 +159,10 @@ class LightAudioPlayer internal constructor(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
                 if (isPlaying) {
+                    usageLifetime.activate(connectedPlayer.playingUsage())
                     startPositionUpdates()
                 } else {
+                    usageLifetime.deactivate()
                     stopPositionUpdates()
                     updatePosition(connectedPlayer)
                 }
@@ -188,6 +208,7 @@ class LightAudioPlayer internal constructor(
             _streamMetadata.value = connectedPlayer.sessionExtras.toLightStreamMetadata()
         }
         if (state.isPlaying) {
+            usageLifetime.activate(connectedPlayer.playingUsage())
             startPositionUpdates()
         } else {
             stopPositionUpdates()
@@ -478,6 +499,7 @@ class LightAudioPlayer internal constructor(
     fun release() {
         if (released) return
         released = true
+        usageLifetime.close()
         stopPositionUpdates()
         mediaVolume.release()
         commands.release()
@@ -491,6 +513,8 @@ class LightAudioPlayer internal constructor(
             onRelease()
         }
     }
+
+    private fun Player.playingUsage(): LightAudioUsage = effectiveUsage(currentMediaItem?.itemUsage(), usage)
 
     private fun startPositionUpdates() {
         if (positionJob?.isActive == true) return
@@ -554,7 +578,7 @@ internal fun replaceMediaItemsClamped(
 internal suspend fun awaitPlayerReady(
     availability: StateFlow<LightAudioPlayerAvailability>,
 ): Boolean = availability.first { it != LightAudioPlayerAvailability.Initializing } ==
-    LightAudioPlayerAvailability.Ready
+        LightAudioPlayerAvailability.Ready
 
 @OptIn(UnstableApi::class)
 internal fun LightAudioItem.toMediaItem(): MediaItem {
@@ -644,5 +668,6 @@ private fun Long.validDuration(): Long = takeIf { it > 0L && it != C.TIME_UNSET 
 private const val TAG = "LightAudioPlayer"
 private const val POSITION_POLL_MS = 250L
 private const val MIN_SPEED = 0.1f
+
 /** Queue index reported when a player has no media item. */
 const val NO_MEDIA_ITEM = -1

@@ -258,6 +258,24 @@ A live session must be reopened with the same `LightAudioUsage`; requesting a di
 
 For more details on the detached playback design, refer to [Design Decisions - Detached audio](../../docs/design_decisions/detached_audio.md).
 
+#### Volume keys
+
+While your tool is open, the volume keys adjust the stream its audio plays on:
+media for `Music` and `Speech`, alarm for `Alarm`, and call volume for
+`VoiceCall`, which Android plays on the call stream even outside a call. The SDK
+tells LightOS which audio your tool has open:
+
+- A `LightAudioPlayer` while it is playing.
+- A `LightAudioVoice` from creation until `release()`, including the silence
+  between plays.
+- A `LightAudioTrack` from `buildAudioTrack` until `release()`.
+
+With several open, the one that started most recently decides. When none is
+open, the keys stay on the same stream for 5 seconds, then follow LightOS's
+usual rules, which usually means the ringer. Release voices and tracks when the
+screen that plays them goes away. During a phone call the keys adjust call
+volume, whatever the tool plays.
+
 #### PCM voice
 
 `LightAudioVoice` plays short mono signed 16-bit PCM buffers.
@@ -271,6 +289,51 @@ voice.play(pcm)
 - One voice is monophonic: calling `play()` re-triggers it.
 - Create and release multiple voices when sounds need to overlap.
 - Generate or resample buffers for the voice's sample rate. The preferred output rate is available from `audio.capabilities.sampleRate`.
+
+#### Low-level track
+
+`buildAudioTrack` gives a tool that renders its own audio, such as a synthesizer
+or a sequencer with its own mixer, a platform `AudioTrack` to stream into. It
+requires this capability in `lighttool.toml`:
+
+```toml
+capabilities = ["low-level-audio"]
+```
+
+Configure the format, buffer, transfer and performance modes in the lambda. The
+SDK sets the audio attributes from the usage you pass, replacing any set in the
+lambda, so the track and the volume keys agree on its stream.
+
+```kotlin
+val track = lightContext.buildAudioTrack(LightAudioUsage.Music) {
+    setAudioFormat(
+        AudioFormat.Builder()
+            .setSampleRate(audio.capabilities.sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+            .build()
+    )
+    setTransferMode(AudioTrack.MODE_STREAM)
+    setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+}
+if (track.play()) {
+    // on your writer thread:
+    track.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING)
+}
+```
+
+- `LightAudioTrack` exposes the parts of `AudioTrack` a streaming renderer
+  needs: `write`, `getTimestamp`, `underrunCount`, buffer sizing, and
+  `play`/`pause`/`stop`/`flush`/`release`.
+- `play()` takes audio focus and returns `false` if it is denied. Losing focus
+  to a call, an alarm or another app stops the track and turns `playing` false;
+  watch it to stop your renderer.
+- `stop()` and `release()` return a writer blocked in `write`.
+- Constructing `AudioTrack` directly fails the build, as do `MediaPlayer`,
+  `SoundPool`, `ToneGenerator` and `JetPlayer`. Use `LightAudioPlayer`,
+  `LightAudioVoice` or `buildAudioTrack` instead.
+
+The audio demo's Metronome screen streams a click this way.
 
 #### Recorder
 
