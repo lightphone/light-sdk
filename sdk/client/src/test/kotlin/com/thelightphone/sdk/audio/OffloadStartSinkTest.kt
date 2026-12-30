@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -14,17 +15,43 @@ import kotlin.test.assertTrue
 class OffloadStartSinkTest {
     private var hasOutput = true
     private var accepts = true
+    private var swapsOutput = false
+    private var listener: AudioSink.Listener? = null
+    private val heard = mutableSetOf<String>()
 
     private val sink = OffloadStartSink(
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AudioSink::class.java)) { _, method, _ ->
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AudioSink::class.java)) { _, method, args ->
             when (method.name) {
-                "handleBuffer" -> accepts
+                "setListener" -> {
+                    listener = args[0] as AudioSink.Listener
+                    null
+                }
+                "handleBuffer" -> {
+                    // Like DefaultAudioSink, a missing or replaced output is created before the write.
+                    if (!hasOutput || swapsOutput) {
+                        hasOutput = true
+                        swapsOutput = false
+                        listener?.onAudioTrackInitialized(config)
+                    }
+                    accepts
+                }
                 "hasPendingData" -> false
                 "getAudioTrackBufferSizeUs" -> if (hasOutput) 1_000_000L else C.TIME_UNSET
                 else -> null
             }
         } as AudioSink,
     )
+
+    private val config = AudioSink.AudioTrackConfig(C.ENCODING_MP3, 44_100, 12, false, true, 65_536)
+
+    private val renderer = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AudioSink.Listener::class.java)) { _, method, _ ->
+        heard += method.name
+        null
+    } as AudioSink.Listener
+
+    init {
+        sink.setListener(renderer)
+    }
 
     private fun write() = sink.handleBuffer(ByteBuffer.allocate(1_044), 0, 1)
 
@@ -44,8 +71,33 @@ class OffloadStartSinkTest {
         hasOutput = false
         accepts = false
         write()
-        hasOutput = true
+        assertFalse(sink.hasPendingData())
+    }
+
+    @Test
+    fun `an output swapped during a write has accepted nothing yet`() {
+        write()
+        swapsOutput = true
+        accepts = false
         write()
         assertFalse(sink.hasPendingData())
+    }
+
+    @Test
+    fun `the renderer still hears every callback`() {
+        val callbacks = AudioSink.Listener::class.java.declaredMethods.filterNot { it.isSynthetic }
+        callbacks.forEach { callback ->
+            val args = callback.parameterTypes.map { type ->
+                when (type) {
+                    Int::class.javaPrimitiveType -> 0
+                    Long::class.javaPrimitiveType -> 0L
+                    Boolean::class.javaPrimitiveType -> false
+                    AudioSink.AudioTrackConfig::class.java -> config
+                    else -> Exception()
+                }
+            }
+            callback.invoke(listener, *args.toTypedArray())
+        }
+        assertEquals(callbacks.map { it.name }.toSet(), heard)
     }
 }

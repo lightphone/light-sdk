@@ -46,8 +46,10 @@ internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     // DefaultAudioSink also flushes itself, for example when the audio attributes change, without calling flush() here.
     private val hasOutput get() = getAudioTrackBufferSizeUs() != C.TIME_UNSET
 
+    // A new output, which handleBuffer can swap in by itself, has accepted nothing yet.
+    override fun setListener(listener: AudioSink.Listener) = super.setListener(NewOutputListener(listener, partialWrite::clear))
+
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        if (!hasOutput) partialWrite.clear()
         val remainingBefore = buffer.remaining()
         val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         partialWrite.onHandleBuffer(handled, remainingBefore, buffer.remaining())
@@ -65,4 +67,26 @@ internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         partialWrite.clear()
         super.reset()
     }
+}
+
+// Every method is forwarded by hand: Kotlin's `by` delegation skips Java default methods.
+@OptIn(UnstableApi::class)
+private class NewOutputListener(private val next: AudioSink.Listener, private val onNewOutput: () -> Unit) : AudioSink.Listener {
+    override fun onAudioTrackInitialized(audioTrackConfig: AudioSink.AudioTrackConfig) {
+        onNewOutput()
+        next.onAudioTrackInitialized(audioTrackConfig)
+    }
+
+    override fun onPositionDiscontinuity() = next.onPositionDiscontinuity()
+    override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) = next.onPositionAdvancing(playoutStartSystemTimeMs)
+    override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
+        next.onUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
+    override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = next.onSkipSilenceEnabledChanged(skipSilenceEnabled)
+    override fun onOffloadBufferEmptying() = next.onOffloadBufferEmptying()
+    override fun onOffloadBufferFull() = next.onOffloadBufferFull()
+    override fun onAudioSinkError(audioSinkError: Exception) = next.onAudioSinkError(audioSinkError)
+    override fun onAudioCapabilitiesChanged() = next.onAudioCapabilitiesChanged()
+    override fun onAudioTrackReleased(audioTrackConfig: AudioSink.AudioTrackConfig) = next.onAudioTrackReleased(audioTrackConfig)
+    override fun onSilenceSkipped() = next.onSilenceSkipped()
+    override fun onAudioSessionIdChanged(audioSessionId: Int) = next.onAudioSessionIdChanged(audioSessionId)
 }
