@@ -228,6 +228,18 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
         data class Request(val usage: LightAudioUsage?)
     }
 
+    object GetSettings : LightServiceMethod<GetSettings.Request, GetSettings.Response> {
+        override val id = "GetSettings"
+        override val requestSerializer = serializer<Request>()
+        override val responseSerializer = serializer<Response>()
+
+        @Serializable
+        data class Request(val names: List<String>)
+
+        @Serializable
+        data class Response(val settings: Map<String, Boolean>)
+    }
+
     /**
      * Base type for tool-defined methods that are not part of [allMethods].
      * The server routes these through [com.thelightphone.sdk.server.LightSdkServer.customServiceMethodResolver].
@@ -252,4 +264,5 @@ val allMethods: Map<String, LightServiceMethod<*, *>> = listOf(
     LightServiceMethod.ReleaseLocationUpdates,
     LightServiceMethod.GetKeyboardPackage,
     LightServiceMethod.ReportAudioUsage,
+    LightServiceMethod.GetSettings,
 ).associateBy { it.id }

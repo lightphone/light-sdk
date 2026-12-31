@@ -18,6 +18,7 @@ import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.openBluetoothSettings
+import com.thelightphone.sdk.rememberLightSetting
 import kotlinx.coroutines.launch
 import com.thelightphone.sdk.ui.LightFullscreenModal
 import com.thelightphone.sdk.ui.LightScrollView
@@ -39,6 +40,7 @@ class UiDemoHomeScreen(sealedActivity: SealedLightActivity) :
     override fun Content() {
         val themeColors by LightThemeController.colors.collectAsState()
         val scope = rememberCoroutineScope()
+        val exampleSettingEnabled by rememberLightSetting("ui_demo_example")
         var showModal by rememberSaveable { mutableStateOf(false) }
         LightTheme(colors = themeColors) {
             Box(
@@ -58,6 +60,13 @@ class UiDemoHomeScreen(sealedActivity: SealedLightActivity) :
                             .fillMaxWidth()
                             .padding(horizontal = 1f.gridUnitsAsDp()),
                     ) {
+                        if (exampleSettingEnabled) {
+                            LightText(
+                                text = "EXAMPLE SETTING IS ENABLED",
+                                variant = LightTextVariant.Copy,
+                                modifier = Modifier.padding(vertical = 0.75f.gridUnitsAsDp()),
+                            )
+                        }
                         LightText(
                             text = "BLUETOOTH SETTINGS",
                             variant = LightTextVariant.Copy,
