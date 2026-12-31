@@ -19,6 +19,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.google.common.util.concurrent.ListenableFuture
@@ -71,6 +72,7 @@ internal fun buildSdkExoPlayer(
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .setAudioProcessorChain(processors)
+                .setAudioOutputProvider(SparseCounterProvider(AudioTrackAudioOutputProvider.Builder(context).build()))
                 .build()
             return OffloadStartSink(EncodedPositionSink(sink, processors))
         }
@@ -148,7 +150,11 @@ private class ItemUsageFollower(
         val usage = effectiveUsage(player.currentMediaItem?.itemUsage(), playerUsage)
         if (usage == applied) return
         applied = usage
+        // New attributes empty the sink, which with offload can hold minutes of audio that would then be skipped.
+        // Seek back to where playback was so it is read again.
+        val position = player.currentPosition
         player.setAudioAttributes(usage.toMedia3AudioAttributes(), true)
+        if (player.isCurrentMediaItemSeekable) player.seekTo(position)
         player.setHandleAudioBecomingNoisy(usage.pausesWhenHeadphonesDisconnect())
         onUsageChanged(usage)
     }
