@@ -16,6 +16,8 @@ class OffloadStartSinkTest {
     private var hasOutput = true
     private var accepts = true
     private var swapsOutput = false
+    private var consumes = 0
+    private var offeredAt = -1
     private var listener: AudioSink.Listener? = null
     private val heard = mutableSetOf<String>()
 
@@ -33,6 +35,9 @@ class OffloadStartSinkTest {
                         swapsOutput = false
                         listener?.onAudioTrackInitialized(config)
                     }
+                    val buffer = args[0] as ByteBuffer
+                    offeredAt = buffer.position()
+                    buffer.position(if (accepts) buffer.limit() else offeredAt + consumes)
                     accepts
                 }
                 "hasPendingData" -> false
@@ -81,6 +86,27 @@ class OffloadStartSinkTest {
         accepts = false
         write()
         assertFalse(sink.hasPendingData())
+    }
+
+    @Test
+    fun `a partly written buffer is offered whole again once the sink drops it`() {
+        val buffer = ByteBuffer.allocate(4_000)
+        accepts = false
+        consumes = 1_500
+        sink.handleBuffer(buffer, 0, 4)
+        hasOutput = false
+        sink.handleBuffer(buffer, 0, 4)
+        assertEquals(0, offeredAt)
+    }
+
+    @Test
+    fun `a partly written buffer carries on where it was while the output is there`() {
+        val buffer = ByteBuffer.allocate(4_000)
+        accepts = false
+        consumes = 1_500
+        sink.handleBuffer(buffer, 0, 4)
+        sink.handleBuffer(buffer, 0, 4)
+        assertEquals(1_500, offeredAt)
     }
 
     @Test

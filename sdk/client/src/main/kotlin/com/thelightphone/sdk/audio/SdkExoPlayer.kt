@@ -148,7 +148,11 @@ private class ItemUsageFollower(
         val usage = effectiveUsage(player.currentMediaItem?.itemUsage(), playerUsage)
         if (usage == applied) return
         applied = usage
+        // New attributes empty the sink, which with offload can hold minutes of audio that would then be skipped.
+        // Seek back to where playback was so it is read again.
+        val position = player.currentPosition
         player.setAudioAttributes(usage.toMedia3AudioAttributes(), true)
+        if (player.isCurrentMediaItemSeekable) player.seekTo(position)
         player.setHandleAudioBecomingNoisy(usage.pausesWhenHeadphonesDisconnect())
         onUsageChanged(usage)
     }

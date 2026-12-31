@@ -43,6 +43,9 @@ internal class PartialWriteTracker {
 internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private val partialWrite = PartialWriteTracker()
 
+    private var unfinished: ByteBuffer? = null
+    private var unfinishedStart = 0
+
     // DefaultAudioSink also flushes itself, for example when the audio attributes change, without calling flush() here.
     private val hasOutput get() = getAudioTrackBufferSizeUs() != C.TIME_UNSET
 
@@ -50,20 +53,31 @@ internal class OffloadStartSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun setListener(listener: AudioSink.Listener) = super.setListener(NewOutputListener(listener, partialWrite::clear))
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        // When the sink flushes itself it also forgets a buffer it had partly written, then reads the rest as a new
+        // one and expects a frame to start there. Offer the whole buffer again.
+        if (buffer !== unfinished) {
+            unfinished = buffer
+            unfinishedStart = buffer.position()
+        } else if (!hasOutput) {
+            buffer.position(unfinishedStart)
+        }
         val remainingBefore = buffer.remaining()
         val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         partialWrite.onHandleBuffer(handled, remainingBefore, buffer.remaining())
+        if (handled) unfinished = null
         return handled
     }
 
     override fun hasPendingData(): Boolean = (partialWrite.pending && hasOutput) || super.hasPendingData()
 
     override fun flush() {
+        unfinished = null
         partialWrite.clear()
         super.flush()
     }
 
     override fun reset() {
+        unfinished = null
         partialWrite.clear()
         super.reset()
     }
