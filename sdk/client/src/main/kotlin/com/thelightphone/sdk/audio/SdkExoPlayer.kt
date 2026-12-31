@@ -19,6 +19,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.google.common.util.concurrent.ListenableFuture
@@ -71,6 +72,7 @@ internal fun buildSdkExoPlayer(
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .setAudioProcessorChain(processors)
+                .setAudioOutputProvider(SparseCounterProvider(AudioTrackAudioOutputProvider.Builder(context).build()))
                 .build()
             return OffloadStartSink(EncodedPositionSink(sink, processors))
         }
