@@ -7,14 +7,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.light.sdk)
     alias(libs.plugins.ksp)
+    `maven-publish`
 }
-
-group = property("sdkGroup") as String
-version = property("sdkVersion") as String
 
 android {
     namespace = "com.thelightphone.sdk"
     compileSdk = rootProject.ext["compileSdk"] as Int
+    publishing { singleVariant("release") {} }
 
     val localProps = Properties().apply {
         val f = rootProject.file("local.properties")
@@ -41,6 +40,17 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(rootProject.ext["jvmTarget"] as String))
+    }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                artifactId = "sdk-client"
+            }
+        }
     }
 }
 

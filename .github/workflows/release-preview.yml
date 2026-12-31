@@ -17,6 +17,8 @@ on:
       - trust-format/**
       - gradle.properties
       - gradle/libs.versions.toml
+      - jitpack.yml
+      - .github/scripts/publish-jitpack.sh
       - build.gradle.kts
       - settings.gradle.kts
 
