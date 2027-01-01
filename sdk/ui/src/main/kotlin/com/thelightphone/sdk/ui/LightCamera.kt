@@ -81,7 +81,16 @@ class LightCameraPhoto(
 
 /** Takes photos and preview frames from the [LightCameraPreview] it's passed to, while it's showing. */
 class LightCameraController {
-    internal var session: CameraSession? = null
+    private var session: CameraSession? = null
+
+    internal fun attach(session: CameraSession) {
+        this.session = session
+    }
+
+    /** Does nothing if another session has been attached since. */
+    internal fun detach(session: CameraSession) {
+        if (this.session === session) this.session = null
+    }
 
     /**
      * What the preview shows right now, at its size on screen. Much quicker than [takePhoto].
@@ -197,9 +206,9 @@ private fun CameraView(
             onExposure = { onExposureState.value?.invoke(it) },
             onBound = { camera = it },
         )
-        controller?.session = session
+        controller?.attach(session)
         onDispose {
-            if (controller?.session === session) controller.session = null
+            controller?.detach(session)
             session.close()
             camera = null
         }

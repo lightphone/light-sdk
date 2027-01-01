@@ -2,10 +2,12 @@ package com.thelightphone.uidemo
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +55,7 @@ class UiDemoCameraScreen(sealedActivity: SealedLightActivity) :
         val scope = rememberCoroutineScope()
         var exposure by remember { mutableStateOf<LightCameraExposure?>(null) }
         var photo by remember { mutableStateOf<LightCameraPhoto?>(null) }
+        var takingPhoto by remember { mutableStateOf(false) }
 
         LightTheme(colors = themeColors) {
             Column(
@@ -67,17 +70,42 @@ class UiDemoCameraScreen(sealedActivity: SealedLightActivity) :
                 )
                 val shown = photo
                 if (shown == null) {
-                    LightCamera(
-                        controller = controller,
-                        onExposure = { exposure = it },
+                    Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LightCamera(
+                            controller = controller,
+                            onExposure = { exposure = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (takingPhoto) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(LightThemeTokens.colors.background.copy(alpha = 0.5f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = LightThemeTokens.colors.content)
+                            }
+                        }
+                    }
                     LightText(text = exposure?.let(::describe) ?: " ", variant = LightTextVariant.Detail)
                     LightText(
                         text = "TAKE PHOTO",
                         variant = LightTextVariant.Copy,
+                        lighten = takingPhoto,
                         modifier = Modifier
-                            .lightClickable { scope.launch { photo = controller.takePhoto() } }
+                            .lightClickable(enabled = !takingPhoto) {
+                                takingPhoto = true
+                                scope.launch {
+                                    try {
+                                        photo = controller.takePhoto()
+                                    } finally {
+                                        takingPhoto = false
+                                    }
+                                }
+                            }
                             .padding(vertical = 0.75f.gridUnitsAsDp()),
                     )
                 } else {
