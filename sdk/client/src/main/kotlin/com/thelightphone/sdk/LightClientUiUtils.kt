@@ -23,6 +23,9 @@ import com.thelightphone.sdk.nfc.LightNfcUnavailableException
 import com.thelightphone.sdk.shared.LightServiceMethod
 import com.thelightphone.sdk.shared.asKotlinResult
 import com.thelightphone.sdk.ui.LightBarcodeFormats
+import com.thelightphone.sdk.ui.LightCameraController
+import com.thelightphone.sdk.ui.LightCameraExposure
+import com.thelightphone.sdk.ui.LightCameraPreview
 import com.thelightphone.sdk.ui.LightCodeScanner
 import com.thelightphone.sdk.ui.LightNfcTapReader
 import com.thelightphone.sdk.ui.LightNfcTapState
@@ -72,6 +75,32 @@ fun LightQrCodeScanner(
                 onScanned(scanned.value)
             }
         },
+    )
+}
+
+/**
+ * The UI library's [LightCameraPreview], with the client library's functions for checking
+ * and requesting the camera permission for the SDK server. The tool must list
+ * `android.permission.CAMERA` in its lighttool.toml permissions.
+ */
+@Composable
+fun LightCamera(
+    modifier: Modifier = Modifier,
+    controller: LightCameraController? = null,
+    onExposure: ((LightCameraExposure) -> Unit)? = null,
+    meteringAreaSize: Float? = null,
+) {
+    val permissionLauncher = rememberPermissionRequestLauncher(Manifest.permission.CAMERA)
+    LightCameraPreview(
+        checkCameraPermission = {
+            checkPermission(Manifest.permission.CAMERA).asKotlinResult
+                .map { it.permissionResult == LightServiceMethod.GetPermission.Result.Granted }
+        },
+        launchCameraPermissionRequest = { permissionLauncher?.launch() },
+        modifier = modifier,
+        controller = controller,
+        onExposure = onExposure,
+        meteringAreaSize = meteringAreaSize,
     )
 }
 
